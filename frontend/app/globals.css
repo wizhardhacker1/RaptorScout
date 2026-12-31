@@ -1,6 +1,16 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0f1112;
+  --color-surface: #181c1f;
+  --color-raised: #22272b;
+  --color-ink: #ffffff;
+  --color-mute: #a7aeb3;
+  --color-line: #2c3237;
+  --font-sans: var(--font-display), "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: var(--font-display), "Avenir Next", "Segoe UI", sans-serif;
+  --radius-panel: 1.25rem;
+}
 
 :root {
   --bg: #0f1112;
