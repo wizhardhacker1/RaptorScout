@@ -157,6 +157,33 @@ jobs:
           script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | grep -i 'script-src')"
           printf '%s\n' "$script_src" | grep -vq "unsafe-inline"
           docker compose down
+      - name: Public-mode login and register
+        run: |
+          python -m pip install pyotp playwright==1.66.1
+          python -m playwright install --with-deps chromium
+          set -a
+          . ./.env
+          set +a
+          export PUBLIC_HOST=public.raptorscout.test
+          export PUBLIC_URL=https://public.raptorscout.test
+          export PROXY_DOMAIN=inbox.public.raptorscout.test
+          export CADDY_TLS=internal
+          export CADDY_HSTS='max-age=31536000; includeSubDomains; preload'
+          export CADDY_ACME_EMAIL=admin@example.com
+          export COOKIE_SECURE=true
+          export LLM_FORCE_MOCK=1
+          export ENABLE_FIXTURE_SOURCE=false
+          docker compose up -d
+          for i in $(seq 1 40); do
+            status="$(docker compose ps caddy --format '{{.Health}}')"
+            echo "caddy health: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 3
+          done
+          test "$(docker compose ps caddy --format '{{.Health}}')" = "healthy"
+          curl -skf --resolve public.raptorscout.test:443:127.0.0.1 https://public.raptorscout.test/login >/dev/null
+          python scripts/test-public-auth.py
+          docker compose down
       - name: trivy images
         run: |
           curl -fsSL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz

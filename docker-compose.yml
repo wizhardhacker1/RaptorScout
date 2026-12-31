@@ -23,7 +23,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-check-certificate -qO- --header \"Host: $${PUBLIC_HOST}\" https://127.0.0.1/login >/dev/null"]
+      test: ["CMD-SHELL", "curl -kfsS --resolve \"$${PUBLIC_HOST}:443:127.0.0.1\" \"https://$${PUBLIC_HOST}/login\" >/dev/null"]
       interval: 15s
       timeout: 5s
       retries: 8
