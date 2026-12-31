@@ -15,8 +15,8 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - Job preferences: target titles, remote/location rules, minimum salary, company blacklist, match threshold (default 85%), daily apply cap, and board tokens.
 - Adaptive onboarding interview, O*NET occupation search, and a minor-safe job filter.
 - Job discovery from a local fixture source plus Greenhouse, Lever, Ashby, Adzuna, USAJOBS, Jooble, Careerjet, Remotive, The Muse, and SmartRecruiters.
-- Per-user integrations, company watchlist, source health, credential vault status, and a bring-your-own-agent API documented in `docs/agent-api.md`.
-- Hands-off auto-approve by default, with a review queue when the score, quality checks, or source require it.
+- Per-user integrations, company watchlist, source health, credential vault status, a Send to RaptorScout bookmarklet, and a bring-your-own-agent API documented in `docs/agent-api.md`.
+- Hands-off auto-approve by default (threshold 85%, review floor 70%), with a review queue when the score, quality checks, or source require it. Settings also offer review-everything and never-auto-submit.
 - Apply alerts, immutable master resume versions, and a hash-chained activity log with CSV export.
 - Match-score explanations, duplicate-application guard, and per-user daily caps.
 - Resume tailoring through an LLM provider abstraction. Development, tests, and CI use a deterministic mock and never call a paid API.
@@ -32,23 +32,15 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 
 ## Screenshots
 
-Demo data uses fake names and `example.com` addresses. The MFA setup shot omits the QR code and TOTP secret.
+Demo data uses fake names and `example.com` addresses. No secrets, tokens, or MFA QR codes are shown.
 
 ![Login](docs/screenshots/login.png)
 
-![MFA setup](docs/screenshots/mfa-setup.png)
-
-![Onboarding wizard](docs/screenshots/onboarding.png)
-
 ![Tracker kanban](docs/screenshots/tracker.png)
 
+![Onboarding interview](docs/screenshots/onboarding.png)
+
 ![Resume builder](docs/screenshots/resume.png)
-
-![Job preferences](docs/screenshots/preferences.png)
-
-![Notification center](docs/screenshots/notifications.png)
-
-![Admin System page](docs/screenshots/system.png)
 
 ## Architecture
 

@@ -29,8 +29,11 @@ def test_high_school_branch():
             ("skills", "customer service, swimming"),
         ]
     )
-    resume = build_resume_from_answers(state["answers"], "Sam Lee", "sam.lee@example.com")
+    from app.llm.provider import MockLLMProvider
+
+    resume = build_resume_from_answers(state["answers"], "Sam Lee", "sam.lee@example.com", MockLLMProvider())
     assert resume["fabrication_flags"] == []
+    assert resume["llm_provider"] == "mock"
     assert "Lifeguard" in resume["experience"][0]["bullets"][0]
 
 

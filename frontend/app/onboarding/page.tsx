@@ -17,6 +17,7 @@ export default function OnboardingPage() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Occupation[]>([]);
   const [picked, setPicked] = useState<Occupation[]>([]);
+  const [suggestions, setSuggestions] = useState<{ title: string; reason: string; job_types: string[] }[]>([]);
   const [error, setError] = useState("");
 
   async function loadInterview() {
@@ -42,6 +43,8 @@ export default function OnboardingPage() {
     if (data.complete) {
       const built = await api<Record<string, unknown>>("/api/onboarding/interview/build", { method: "POST" });
       setResume(built);
+      const suggested = await api<{ suggestions: { title: string; reason: string; job_types: string[] }[] }>("/api/onboarding/suggestions");
+      setSuggestions(suggested.suggestions);
       setStep(2);
     }
   }
@@ -138,6 +141,16 @@ export default function OnboardingPage() {
       )}
       {step === 2 && (
         <div className="mt-8 space-y-6">
+          {suggestions.length > 0 && (
+            <section className="panel p-6 space-y-2">
+              <h2 className="font-display text-2xl">Suggested targets</h2>
+              {suggestions.map((item) => (
+                <p key={item.title} className="text-sm">
+                  {item.title}: <span className="text-mute">{item.reason}</span>
+                </p>
+              ))}
+            </section>
+          )}
           {resume && (
             <section className="panel p-6">
               <h2 className="font-display text-2xl">Draft resume</h2>

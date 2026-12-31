@@ -17,6 +17,9 @@ type Prefs = {
   ashby_boards: string[];
   auto_apply: boolean;
   review_queue_enabled: boolean;
+  review_mode: string;
+  auto_submit_threshold: number;
+  review_floor: number;
 };
 
 export default function PreferencesPage() {
@@ -87,8 +90,21 @@ export default function PreferencesPage() {
         <label className="text-sm text-mute flex items-center gap-2">
           <input type="checkbox" checked={prefs.remote_only} onChange={(e) => setPrefs({ ...prefs, remote_only: e.target.checked })} /> Remote only
         </label>
-        <label className="text-sm text-mute flex items-center gap-2">
-          <input type="checkbox" checked={prefs.review_queue_enabled} onChange={(e) => setPrefs({ ...prefs, review_queue_enabled: e.target.checked })} /> Review queue before submit
+        <label className="text-sm text-mute">
+          Review mode
+          <select className="mt-1 w-full px-3 py-2" value={prefs.review_mode || "auto"} onChange={(e) => setPrefs({ ...prefs, review_mode: e.target.value })}>
+            <option value="auto">Auto-approve</option>
+            <option value="always">Review everything</option>
+            <option value="never">Never auto-submit</option>
+          </select>
+        </label>
+        <label className="text-sm text-mute">
+          Auto-submit threshold
+          <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.auto_submit_threshold ?? 85} onChange={(e) => setPrefs({ ...prefs, auto_submit_threshold: Number(e.target.value) })} />
+        </label>
+        <label className="text-sm text-mute">
+          Review floor
+          <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.review_floor ?? 70} onChange={(e) => setPrefs({ ...prefs, review_floor: Number(e.target.value) })} />
         </label>
         <label className="text-sm text-mute flex items-center gap-2 col-span-2">
           <input type="checkbox" checked={prefs.auto_apply} onChange={(e) => setPrefs({ ...prefs, auto_apply: e.target.checked })} /> Enable auto-apply (requires MFA)

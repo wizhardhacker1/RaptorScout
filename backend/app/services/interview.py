@@ -88,7 +88,12 @@ def record_answer(state: dict[str, Any], question_id: str, answer: str) -> dict[
     return state
 
 
-def build_resume_from_answers(answers: dict[str, Any], full_name: str, email: str) -> dict[str, Any]:
+def build_resume_from_answers(
+    answers: dict[str, Any],
+    full_name: str,
+    email: str,
+    provider=None,
+) -> dict[str, Any]:
     """Build a resume using only facts present in the answers. Never invent employers, dates, degrees, or licenses."""
     blob = "\n".join(str(v) for v in answers.values())
     skills = [s.strip() for s in (answers.get("skills") or "").split(",") if s.strip()]
@@ -114,7 +119,7 @@ def build_resume_from_answers(answers: dict[str, Any], full_name: str, email: st
     resume = {
         "full_name": full_name,
         "headline": answers.get("specialty") or answers.get("life_stage", "").replace("_", " "),
-        "summary_html": f"<p>{blob[:800]}</p>",
+        "summary_html": f"<p>{_summary(blob, provider)}</p>",
         "location": answers.get("location") or "",
         "email": email,
         "phone": "",
@@ -128,7 +133,23 @@ def build_resume_from_answers(answers: dict[str, Any], full_name: str, email: st
         "source_answers": answers,
     }
     resume["fabrication_flags"] = fabrication_flags(resume, answers)
+    resume["llm_provider"] = getattr(provider, "name", "none")
     return resume
+
+
+def _summary(blob: str, provider) -> str:
+    fallback = blob[:800]
+    if provider is None:
+        return fallback
+    raw = provider.complete(
+        "Write a short resume summary using only these interview answers. Do not add employers, dates, degrees, or licenses.\n"
+        + blob[:3000],
+        system="Return plain text only.",
+    )
+    text = (raw or "").strip()
+    if not text or text.startswith("{"):
+        return fallback
+    return text[:800]
 
 
 def fabrication_flags(resume: dict[str, Any], answers: dict[str, Any]) -> list[str]:

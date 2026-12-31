@@ -17,6 +17,7 @@ const NAV = [
   { href: "/activity", label: "Activity" },
   { href: "/notifications", label: "Notifications" },
   { href: "/onboarding", label: "Onboarding" },
+  { href: "/bookmark", label: "Bookmarklet" },
 ];
 
 const ADMIN_NAV = { href: "/system", label: "System" };

@@ -15,12 +15,16 @@ type SystemStatus = {
 
 export default function SystemPage() {
   const [data, setData] = useState<SystemStatus | null>(null);
+  const [activity, setActivity] = useState<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     api<SystemStatus>("/api/admin/system")
       .then(setData)
       .catch((err) => setError(err instanceof Error ? err.message : "Unable to load system status"));
+    api<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] }>("/api/admin/activity")
+      .then(setActivity)
+      .catch(() => setActivity(null));
   }, []);
 
   return (
@@ -51,6 +55,19 @@ export default function SystemPage() {
             <pre className="mt-3 text-sm">{data.update_command}</pre>
             <p className="text-xs text-mute mt-3">{data.notes}</p>
           </section>
+          {activity && (
+            <section className="panel p-6">
+              <div className="text-sm text-mute">Audit activity</div>
+              <p className="mt-2 text-sm">{activity.chain_ok ? "Hash chain verified" : "Hash chain mismatch"}</p>
+              <div className="mt-3 space-y-2">
+                {activity.items.slice(0, 20).map((item) => (
+                  <div key={item.id} className="text-sm">
+                    {item.action}: <span className="text-mute">{item.detail}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </Shell>

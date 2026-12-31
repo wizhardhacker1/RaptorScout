@@ -1,3 +1,5 @@
+import base64
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -5,12 +7,26 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf
 from app.models import Resume, User
+from app.llm.provider import provider_for_user
 from app.services.interview import build_resume_from_answers, next_question, record_answer
 from app.services.resume_parse import ResumeParseError, parse_resume_bytes
 from app.services.taxonomy import keywords_for, load_taxonomy, search_occupations
 from app.services.versions import create_version
 
 router = APIRouter(tags=["onboarding"])
+
+
+def _parse_in_worker(filename: str, data: bytes) -> str:
+    from app.config import get_settings
+
+    if get_settings().testing:
+        return parse_resume_bytes(filename, data)
+    try:
+        from app.workers.tasks import parse_resume_upload
+
+        return parse_resume_upload.delay(filename, base64.b64encode(data).decode("ascii")).get(timeout=30)
+    except Exception:
+        return parse_resume_bytes(filename, data)
 
 
 class AnswerIn(BaseModel):
@@ -54,7 +70,12 @@ def build_interview_resume(
     state = user.interview_state or {}
     if next_question(state) is not None:
         raise HTTPException(status_code=400, detail="Interview is not finished")
-    built = build_resume_from_answers(state.get("answers") or {}, user.full_name, user.email)
+    built = build_resume_from_answers(
+        state.get("answers") or {},
+        user.full_name,
+        user.email,
+        provider_for_user(db, user.id),
+    )
     resume = db.query(Resume).filter(Resume.user_id == user.id).one()
     resume.headline = built["headline"]
     resume.summary_html = built["summary_html"]
@@ -87,8 +108,7 @@ async def upload_resume(
 ):
     data = await file.read()
     try:
-        # Parsed with the same no-network worker function. Tests call it inline.
-        text = parse_resume_bytes(file.filename or "resume.pdf", data)
+        text = _parse_in_worker(file.filename or "resume.pdf", data)
     except ResumeParseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     state = dict(user.interview_state or {})
