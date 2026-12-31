@@ -1,6 +1,6 @@
 # RaptorScout
 
-RaptorScout is a containerized autonomous job-search platform. A user registers, enables TOTP MFA, stores a master resume, and sets targeting rules. Background workers then discover jobs, tailor an ATS PDF for each match, hold the application in a review queue, and track status through submit, interview, and rejection.
+RaptorScout is a containerized autonomous job-search platform. A user registers, enables TOTP MFA, completes an adaptive resume interview, and sets targeting rules. Background workers then discover jobs, tailor an ATS PDF for each match, auto-approve applications that meet the score threshold and quality checks, and track status through submit, interview, and rejection.
 
 The stack is Caddy, Next.js, FastAPI, PostgreSQL, Redis, Celery, a Playwright worker, and MinIO. Only Caddy publishes ports.
 
@@ -21,7 +21,7 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - Match-score explanations, duplicate-application guard, and per-user daily caps.
 - Resume tailoring through an LLM provider abstraction. Development, tests, and CI use a deterministic mock and never call a paid API.
 - ATS PDFs rendered by headless Chromium (`page.pdf`) from the same HTML template. JavaScript is disabled and every network request except `data:` URLs is blocked.
-- Review queue: tailored applications wait in **Action Required** until the user approves submit. CAPTCHAs, unsupported forms, and blocked apply URLs also move the card to **Action Required**. There is no CAPTCHA solving or bot-detection evasion.
+- Review queue: applications below the auto-approve threshold, failing a quality check, or coming from a manual source wait in **Action Required**. CAPTCHAs, unsupported forms, and blocked apply URLs also move the card to **Action Required**. There is no CAPTCHA solving or bot-detection evasion.
 - Live tracker with Kanban and table views for Queued, Applied, Action Required, Interview, and Rejected. Each card links to the stored PDF.
 - Interview-prep questions generated per application.
 - Notification center, optional SMTP email, optional Twilio-compatible SMS, signed outbound webhooks, and a daily digest.
