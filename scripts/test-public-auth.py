@@ -80,11 +80,11 @@ def main() -> int:
         page.wait_for_url("**/onboarding", timeout=15000)
         assert_alive(page, "onboarding")
 
-        page.click("text=Integrations")
+        page.get_by_role("link", name="Integrations", exact=True).click()
         page.wait_for_url("**/integrations", timeout=15000)
         if "/integrations" not in page.url:
             fail("integrations bounced back to onboarding")
-        page.click("text=Preferences")
+        page.get_by_role("link", name="Preferences", exact=True).click()
         page.wait_for_url("**/preferences", timeout=15000)
         page.goto(f"{BASE}/system", wait_until="networkidle")
         if "/system" not in page.url:
@@ -120,11 +120,11 @@ def main() -> int:
         page.click("text=Finish and discover jobs")
         page.wait_for_url("**/tracker", timeout=20000)
         assert_alive(page, "tracker after onboarding")
-        page.click("text=Integrations")
+        page.get_by_role("link", name="Integrations", exact=True).click()
         page.wait_for_url("**/integrations", timeout=15000)
         if "/integrations" not in page.url:
             fail("integrations bounced after onboarding")
-        page.click("text=Applications")
+        page.get_by_role("link", name="Applications", exact=True).click()
         page.wait_for_url("**/tracker", timeout=15000)
         if "/tracker" not in page.url:
             fail("tracker bounced after onboarding")
@@ -142,7 +142,7 @@ def main() -> int:
         page.click("button.auth-submit")
         page.wait_for_url("**/tracker", timeout=15000)
         assert_alive(page, "login after onboarding")
-        page.click("text=Integrations")
+        page.get_by_role("link", name="Integrations", exact=True).click()
         page.wait_for_url("**/integrations", timeout=15000)
         if "/integrations" not in page.url:
             fail("integrations bounced after login")
