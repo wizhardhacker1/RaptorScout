@@ -1,0 +1,13 @@
+title = "RaptorScout"
+
+[allowlist]
+description = "Ignore generated local files and documented placeholders"
+paths = [
+  '''(^|/)\.env$''',
+  '''(^|/)frontend/\.next/''',
+  '''(^|/)backend/\.venv/''',
+  '''(^|/)frontend/node_modules/''',
+]
+regexes = [
+  '''change-me-''',
+]

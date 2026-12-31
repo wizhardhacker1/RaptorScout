@@ -1,0 +1,43 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import get_settings
+from app.db import Base, engine
+from app.routers import analytics, applications, auth, credentials, health, inbox, jobs, notifications, preferences, resume
+from app.services.storage import ensure_bucket
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    try:
+        ensure_bucket()
+    except Exception:
+        pass
+    yield
+
+
+settings = get_settings()
+app = FastAPI(title="RaptorScout API", version="1.0.0", lifespan=lifespan)
+
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "X-CSRF-Token"],
+    )
+
+app.include_router(health.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
+app.include_router(resume.router, prefix="/api")
+app.include_router(preferences.router, prefix="/api")
+app.include_router(jobs.router, prefix="/api")
+app.include_router(applications.router, prefix="/api")
+app.include_router(credentials.router, prefix="/api")
+app.include_router(inbox.router, prefix="/api")
+app.include_router(notifications.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")

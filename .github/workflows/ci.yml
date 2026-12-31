@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend tests
+        working-directory: backend
+        env:
+          ENVIRONMENT: test
+          JWT_SECRET: test-jwt-secret-value-32chars!!
+          ENCRYPTION_KEY_V1: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          LLM_FORCE_MOCK: "1"
+          CI: "1"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 fonts-liberation
+          python -m pip install -r requirements-dev.txt
+          pytest -q
+      - name: Frontend typecheck lint build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build
+
+  scans:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+      - name: Python dependency audit
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements.txt pip-audit bandit
+          # GHSA-rr9w-vmjp-9cg9 affects Pillow 13.0.0 (latest) and has no patched release; WeasyPrint requires Pillow.
+          pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          bandit -q -r app -ll
+      - name: npm audit production
+        working-directory: frontend
+        run: |
+          npm ci
+          npm audit --omit=dev
+      - name: osv-scanner
+        run: |
+          curl -fsSL -o /tmp/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          chmod +x /tmp/osv-scanner
+          /tmp/osv-scanner scan source -r . --experimental-exclude '**/.venv/**' --experimental-exclude '**/node_modules/**' --experimental-exclude '**/.next/**'
+      - name: gitleaks
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --no-git --redact --exit-code 1 --config .gitleaks.toml
+      - name: semgrep
+        run: |
+          python -m pip install semgrep
+          semgrep --config p/default --config p/owasp-top-ten --error --quiet
+      - name: Build images
+        run: |
+          cp .env.example .env
+          docker compose build
+      - name: trivy images
+        run: |
+          curl -fsSL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          tar -xzf /tmp/trivy.tgz -C /tmp trivy
+          for img in $(docker compose images -q | sort -u); do
+            /tmp/trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
+          done

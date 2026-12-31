@@ -1,0 +1,28 @@
+{
+  "jobs": [
+    {
+      "external_id": "fixture-rs-001",
+      "company": "Aether Propulsion",
+      "title": "Senior Software Engineer",
+      "location": "Remote",
+      "remote": true,
+      "salary_min": 170000,
+      "salary_max": 210000,
+      "url": "https://boards.greenhouse.io/aether/jobs/fixture-rs-001",
+      "apply_url": "https://boards.greenhouse.io/aether/jobs/fixture-rs-001",
+      "description": "Build reliable Python and TypeScript services. Skills: python, fastapi, postgresql, typescript, docker, aws. Remote senior software engineer role with ownership of APIs and workers."
+    },
+    {
+      "external_id": "fixture-rs-002",
+      "company": "Blacklisted Corp",
+      "title": "Senior Software Engineer",
+      "location": "Remote",
+      "remote": true,
+      "salary_min": 180000,
+      "salary_max": 200000,
+      "url": "https://jobs.lever.co/blacklisted/fixture-rs-002",
+      "apply_url": "https://jobs.lever.co/blacklisted/fixture-rs-002",
+      "description": "python fastapi"
+    }
+  ]
+}
