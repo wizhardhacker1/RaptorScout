@@ -60,6 +60,8 @@ class User(Base):
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     trial_application_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
     trial_applications_used: Mapped[int] = mapped_column(Integer, default=0)
+    billing_terms_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    billing_terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     recovery_codes: Mapped[list[RecoveryCode]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -399,4 +401,43 @@ class PasswordResetToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BillingSettings(Base):
+    __tablename__ = "billing_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    fee_type: Mapped[str] = mapped_column(String(20), default="")
+    fee_flat_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fee_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grace_days: Mapped[int] = mapped_column(Integer, default=30)
+    installment_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    venmo_handle: Mapped[str] = mapped_column(String(40), default="")
+    zelle_destination: Mapped[str] = mapped_column(String(320), default="")
+    terms_version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    __table_args__ = (UniqueConstraint("application_id", name="uq_invoice_application"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    application_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="outstanding", index=True)
+    fee_type: Mapped[str] = mapped_column(String(20), default="")
+    fee_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    first_month_salary_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    discount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    installment_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    terms_version: Mapped[int] = mapped_column(Integer, default=1)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payment_reference: Mapped[str] = mapped_column(String(120), default="")
+    payment_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    staff_note: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

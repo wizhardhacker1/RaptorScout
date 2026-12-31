@@ -20,6 +20,7 @@ const COLUMNS = [
   { id: "applied", label: "Applied" },
   { id: "action_required", label: "Action Required" },
   { id: "interview", label: "Interview" },
+  { id: "hired", label: "Hired" },
   { id: "rejected", label: "Rejected" },
 ];
 
@@ -27,6 +28,7 @@ export default function TrackerPage() {
   const [apps, setApps] = useState<AppRow[]>([]);
   const [view, setView] = useState<"kanban" | "table">("kanban");
   const [error, setError] = useState("");
+  const [feeType, setFeeType] = useState("");
 
   async function load() {
     const rows = await api<AppRow[]>("/api/applications");
@@ -36,6 +38,9 @@ export default function TrackerPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     load().catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
+    api<{ enabled: boolean; fee_type: string }>("/api/billing/terms")
+      .then((terms) => setFeeType(terms.enabled ? terms.fee_type : ""))
+      .catch(() => setFeeType(""));
   }, []);
 
   const counts = useMemo(() => {
@@ -58,6 +63,24 @@ export default function TrackerPage() {
     window.open(`/api/applications/${id}/pdf/download`, "_blank");
   }
 
+  async function markHired(id: string) {
+    let firstMonthSalaryCents: number | null = null;
+    if (feeType === "percent") {
+      const raw = window.prompt("First-month salary in dollars");
+      if (!raw) return;
+      firstMonthSalaryCents = Math.round(Number(raw) * 100);
+    }
+    try {
+      await api(`/api/applications/${id}/hired`, {
+        method: "POST",
+        body: JSON.stringify({ first_month_salary_cents: firstMonthSalaryCents }),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark hired");
+    }
+  }
+
   return (
     <Shell>
       <div className="flex items-end justify-between gap-6">
@@ -74,7 +97,7 @@ export default function TrackerPage() {
           </button>
         </div>
       </div>
-      <div className="mt-8 grid grid-cols-5 gap-4">
+      <div className="mt-8 grid grid-cols-6 gap-4">
         {COLUMNS.map((col) => (
           <div key={col.id} className="panel p-4">
             <div className="font-display text-4xl">{counts[col.id] || 0}</div>
@@ -84,7 +107,7 @@ export default function TrackerPage() {
       </div>
       {error && <p className="mt-4">{error}</p>}
       {view === "kanban" ? (
-        <div className="mt-8 grid grid-cols-5 gap-4 items-start">
+        <div className="mt-8 grid grid-cols-6 gap-4 items-start">
           {COLUMNS.map((col) => (
             <div key={col.id} className="space-y-3">
               {apps
@@ -104,6 +127,11 @@ export default function TrackerPage() {
                     {app.status === "action_required" && app.action_reason === "quality_review" && (
                       <button onClick={() => approve(app.id)} className="mt-3 block bg-ink text-bg px-3 py-1 text-sm">
                         Approve submit
+                      </button>
+                    )}
+                    {(app.status === "applied" || app.status === "interview") && (
+                      <button onClick={() => markHired(app.id)} className="mt-3 block text-sm underline">
+                        Offer accepted / Hired
                       </button>
                     )}
                     {app.interview_prep?.questions && (

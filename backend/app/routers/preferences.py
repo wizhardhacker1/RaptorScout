@@ -112,6 +112,11 @@ def complete_onboarding(
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
+    from app.services.billing import get_settings_row, user_accepted
+
+    settings = get_settings_row(db)
+    if settings.enabled and not user_accepted(user, settings):
+        raise HTTPException(status_code=400, detail="Accept the billing terms before finishing onboarding")
     user.onboarding_complete = True
     db.commit()
     return {"onboarding_complete": True}

@@ -22,6 +22,7 @@ from app.services.health import record_source_run
 from app.services.integrations import load_config
 from app.services.matching import score_job_detailed
 from app.services.minor_safe import minor_blocked
+from app.services.billing import billing_blocks_apply
 from app.services.trials import trial_blocks_apply
 from app.services.notify import notify_user
 from app.services.pdf import generate_resume_pdf
@@ -332,6 +333,13 @@ def submit_application(db: Session, user: User, app: Application, commit: bool =
         if commit:
             db.commit()
         return app
+    if billing_blocks_apply(db, user):
+        app.status = "action_required"
+        app.action_reason = "invoice_overdue"
+        _event(db, app, "invoice_overdue", "Auto-apply is paused until the overdue invoice is paid")
+        if commit:
+            db.commit()
+        return app
     if not user.mfa_enabled:
         app.status = "action_required"
         app.action_reason = "mfa_required"
@@ -411,7 +419,7 @@ def process_queued_applies(db: Session) -> int:
     users = db.query(User).filter(User.auto_apply_enabled.is_(True), User.mfa_enabled.is_(True)).all()
     n = 0
     for user in users:
-        if user.disabled or trial_blocks_apply(user):
+        if user.disabled or trial_blocks_apply(user) or billing_blocks_apply(db, user):
             continue
         prefs = user.preferences
         if not prefs or not prefs.auto_apply:

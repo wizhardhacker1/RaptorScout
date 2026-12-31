@@ -19,10 +19,12 @@ const NAV = [
   { href: "/onboarding", label: "Onboarding" },
   { href: "/bookmark", label: "Bookmarklet" },
   { href: "/account", label: "Account" },
+  { href: "/billing", label: "Billing" },
 ];
 
 const ADMIN_NAV = { href: "/system", label: "System" };
 const STAFF_NAV = { href: "/admin/users", label: "Users" };
+const BILLING_NAV = { href: "/admin/billing", label: "Billing admin" };
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -36,7 +38,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       else {
         setUser(u);
         if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
-        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users"];
+        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/billing", "/admin/billing"];
         if (u.mfa_enabled && !u.onboarding_complete && !onboardingOpen.includes(pathname)) router.replace("/onboarding");
         if (u.role === "admin") {
           api<{ banner: string }>("/api/admin/ai-status")
@@ -44,6 +46,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             .catch(() => setAiBanner(""));
         }
         if (u.trial?.expired) setAiBanner("Trial expired. Auto-apply is paused until billing is set up.");
+        api<{ warning: string }>("/api/billing")
+          .then((billing) => {
+            if (billing.warning) setAiBanner(billing.warning);
+          })
+          .catch(() => undefined);
       }
     });
   }, [router, pathname]);
@@ -58,7 +65,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <aside className="w-64 shrink-0 px-6 py-8 flex flex-col gap-10">
         <Logo />
         <nav className="flex flex-col gap-1">
-          {[...NAV, ...(user?.role === "admin" || user?.role === "support" ? [STAFF_NAV] : []), ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
+          {[...NAV, ...(user?.role === "admin" || user?.role === "support" ? [STAFF_NAV, BILLING_NAV] : []), ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
             const active = pathname === item.href;
             return (
               <Link

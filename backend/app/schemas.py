@@ -42,6 +42,29 @@ class TrialIn(BaseModel):
     applications: int | None = Field(default=None, ge=1, le=100000)
 
 
+class BillingSettingsIn(BaseModel):
+    fee_type: str = Field(pattern="^(flat|percent)$")
+    fee_flat_cents: int | None = Field(default=None, ge=1, le=10_000_000)
+    fee_percent: int | None = Field(default=None, ge=1, le=100)
+    grace_days: int = Field(default=30, ge=1, le=365)
+    installment_count: int | None = Field(default=None, ge=2, le=24)
+    venmo_handle: str = Field(default="", max_length=40)
+    zelle_destination: str = Field(default="", max_length=320)
+
+
+class HiredIn(BaseModel):
+    first_month_salary_cents: int | None = Field(default=None, ge=1, le=100_000_000)
+
+
+class PaymentClaimIn(BaseModel):
+    reference: str = Field(default="", max_length=120)
+
+
+class InvoiceActionIn(BaseModel):
+    note: str = Field(default="", max_length=300)
+    discount_cents: int | None = Field(default=None, ge=0, le=10_000_000)
+
+
 class MFACodeIn(BaseModel):
     code: str = Field(min_length=6, max_length=16)
 
