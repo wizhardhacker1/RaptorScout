@@ -61,4 +61,40 @@ grep -q '^PUBLIC_HOST=jobs.example.com$' "$RAPTOR_ENV_FILE"
 secret_final="$(grep '^JWT_SECRET=' "$RAPTOR_ENV_FILE")"
 test "$secret_before" = "$secret_final"
 
+# --reset-admin runs against an already running stack, so busy ports 80/443 must not abort it.
+mkdir -p "$WORKDIR/bin"
+cat > "$WORKDIR/bin/ss" <<'EOF'
+#!/bin/sh
+echo "LISTEN 0 4096 0.0.0.0:80 0.0.0.0:*"
+echo "LISTEN 0 4096 0.0.0.0:443 0.0.0.0:*"
+EOF
+chmod +x "$WORKDIR/bin/ss"
+cat > "$WORKDIR/bin/docker" <<'EOF'
+#!/bin/sh
+if [ "$1" = "compose" ] && [ "$2" = "version" ]; then
+  echo "Docker Compose version v2.0.0"
+  exit 0
+fi
+echo "docker $*" >> "${WORKDIR_DOCKER_LOG}"
+exit 0
+EOF
+chmod +x "$WORKDIR/bin/docker"
+unset SETUP_SKIP_PREREQS
+export WORKDIR_DOCKER_LOG="$WORKDIR/docker.log"
+reset_out="$(PATH="$WORKDIR/bin:$PATH" "$WORKDIR/scripts/setup.sh" --reset-admin --admin-email admin@example.com 2>&1)"
+printf '%s\n' "$reset_out" | grep -vq 'Port 80 is already in use'
+printf '%s\n' "$reset_out" | grep -vq 'Port 443 is already in use'
+grep -q 'reset-admin' "$WORKDIR_DOCKER_LOG"
+
+fresh_dir="$(mktemp -d)"
+mkdir -p "$fresh_dir/scripts"
+cp "$ROOT/scripts/setup.sh" "$fresh_dir/scripts/setup.sh"
+chmod +x "$fresh_dir/scripts/setup.sh"
+if PATH="$WORKDIR/bin:$PATH" RAPTOR_ENV_FILE="$fresh_dir/.env" "$fresh_dir/scripts/setup.sh" >"$fresh_dir/out" 2>&1; then
+  echo "fresh install should refuse busy ports" >&2
+  exit 1
+fi
+grep -q 'Port 80 is already in use' "$fresh_dir/out"
+rm -rf "$fresh_dir"
+
 echo "setup checks passed"
