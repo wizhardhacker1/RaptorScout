@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM mcr.microsoft.com/playwright/python:v1.57.0-noble@sha256:3de745b23fc4b33fccbcb3f592ee52dd5c80ce79f19f839c825ce23364e403c1
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,9 +13,10 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
-RUN pip install --break-system-packages --no-cache-dir -r requirements.txt playwright==1.57.0 \
-    && pip install --break-system-packages --no-cache-dir 'virtualenv>=21.14.9' \
-    && playwright install chromium
+RUN pip install --break-system-packages --no-cache-dir -r requirements.txt playwright==1.66.1 \
+    && pip install --break-system-packages --no-cache-dir 'virtualenv>=21.14.9' 'setuptools>=78.1.1' \
+    && playwright install chromium \
+    && python -m pip uninstall -y pip
 
 COPY backend/alembic.ini /app/alembic.ini
 COPY backend/alembic /app/alembic
