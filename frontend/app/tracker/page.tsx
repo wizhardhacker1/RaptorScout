@@ -98,7 +98,7 @@ export default function TrackerPage() {
                     {app.action_reason && <p className="text-xs mt-2">{app.action_reason}</p>}
                     {app.pdf_object_key && (
                       <button onClick={() => openPdf(app.id)} className="mt-3 text-sm underline">
-                        Submitted PDF
+                        View submitted materials
                       </button>
                     )}
                     {app.status === "action_required" && app.action_reason === "quality_review" && (

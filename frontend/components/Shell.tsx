@@ -10,6 +10,11 @@ const NAV = [
   { href: "/tracker", label: "Applications" },
   { href: "/resume", label: "Resume" },
   { href: "/preferences", label: "Preferences" },
+  { href: "/integrations", label: "Integrations" },
+  { href: "/watchlist", label: "Watchlist" },
+  { href: "/sources", label: "Sources" },
+  { href: "/vault", label: "Vault" },
+  { href: "/activity", label: "Activity" },
   { href: "/notifications", label: "Notifications" },
   { href: "/onboarding", label: "Onboarding" },
 ];
@@ -24,9 +29,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     currentUser().then((u) => {
       if (!u) router.replace("/login");
-      else setUser(u);
+      else {
+        setUser(u);
+        if (u.mfa_enabled && !u.onboarding_complete && pathname !== "/onboarding") router.replace("/onboarding");
+      }
     });
-  }, [router]);
+  }, [router, pathname]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });

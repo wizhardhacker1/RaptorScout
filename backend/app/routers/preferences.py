@@ -23,6 +23,20 @@ def _prefs(p: JobPreference, user: User) -> dict:
         "ashby_boards": p.ashby_boards or [],
         "auto_apply": p.auto_apply,
         "review_queue_enabled": user.review_queue_enabled,
+        "review_mode": user.review_mode,
+        "auto_submit_threshold": user.auto_submit_threshold,
+        "review_floor": user.review_floor,
+        "min_pay": p.min_pay,
+        "pay_period": p.pay_period,
+        "schedule": p.schedule,
+        "job_types": p.job_types or [],
+        "radius_miles": p.radius_miles,
+        "notify_prefs": user.notify_prefs or {},
+        "quiet_hours_start": user.quiet_hours_start,
+        "quiet_hours_end": user.quiet_hours_end,
+        "alert_batch_minutes": user.alert_batch_minutes,
+        "audit_retention_days": user.audit_retention_days,
+        "under_18": user.under_18,
     }
 
 
@@ -59,7 +73,15 @@ def put_preferences(
         raise HTTPException(status_code=403, detail="MFA required before enabling auto-apply")
     prefs.auto_apply = payload.auto_apply
     user.auto_apply_enabled = payload.auto_apply
-    user.review_queue_enabled = payload.review_queue_enabled
+    user.review_queue_enabled = payload.review_mode == "always" or payload.review_queue_enabled
+    user.review_mode = payload.review_mode if payload.review_mode in {"auto", "always", "never"} else "auto"
+    user.auto_submit_threshold = payload.auto_submit_threshold
+    user.review_floor = payload.review_floor
+    prefs.min_pay = payload.min_pay
+    prefs.pay_period = payload.pay_period if payload.pay_period in {"salary", "hourly"} else "salary"
+    prefs.schedule = payload.schedule
+    prefs.job_types = payload.job_types
+    prefs.radius_miles = payload.radius_miles
     db.commit()
     return _prefs(prefs, user)
 
@@ -75,6 +97,11 @@ def put_profile(
     user.phone = payload.phone
     user.notify_email = payload.notify_email
     user.notify_sms = payload.notify_sms
+    user.notify_prefs = payload.notify_prefs or user.notify_prefs or {}
+    user.quiet_hours_start = payload.quiet_hours_start
+    user.quiet_hours_end = payload.quiet_hours_end
+    user.alert_batch_minutes = payload.alert_batch_minutes
+    user.audit_retention_days = payload.audit_retention_days
     db.commit()
     return {"ok": True}
 

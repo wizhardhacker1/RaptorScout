@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf
 from app.models import Application, User
-from app.services.pipeline import submit_application
+from app.services.pipeline import approve_application as approve_and_submit
 from app.services.storage import get_pdf, presign_get
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -18,6 +18,12 @@ def _serialize(app: Application) -> dict:
         "status": app.status,
         "match_score": app.match_score,
         "match_explanation": app.match_explanation or [],
+        "match_breakdown": app.match_breakdown or {},
+        "skip_reason": app.skip_reason,
+        "pdf_sha256": app.pdf_sha256,
+        "master_version_id": app.master_version_id,
+        "approved_pdf_sha256": app.approved_pdf_sha256,
+        "cover_letter": app.cover_letter,
         "action_reason": app.action_reason,
         "quality_notes": app.quality_notes,
         "pdf_object_key": app.pdf_object_key,
@@ -67,7 +73,7 @@ def approve_application(
         raise HTTPException(status_code=404, detail="Application not found")
     if not user.mfa_enabled:
         raise HTTPException(status_code=403, detail="MFA required")
-    app = submit_application(db, user, app)
+    app = approve_and_submit(db, user, app)
     return _serialize(app)
 
 

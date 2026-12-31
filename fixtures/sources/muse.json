@@ -1,0 +1,12 @@
+{
+  "results": [
+    {
+      "id": 8001,
+      "name": "Senior Software Engineer",
+      "company": {"name": "Lumen Analytics"},
+      "locations": [{"name": "Flexible / Remote"}],
+      "refs": {"landing_page": "https://www.themuse.com/jobs/lumen/senior-software-engineer-8001"},
+      "contents": "python typescript remote"
+    }
+  ]
+}

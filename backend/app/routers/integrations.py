@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.audit import audit
+from app.db import get_db
+from app.deps import client_ip, get_current_user, require_csrf, require_mfa
+from app.models import AgentToken, SourceHealth, User, UserIntegration, WatchlistEntry
+from app.services.integrations import public_view, save_integration
+from app.sources.http import PROVIDER_HOSTS, assert_allowed, fixtures_enabled
+
+router = APIRouter(tags=["integrations"])
+
+PROVIDERS = {"llm", "adzuna", "jooble", "careerjet", "usajobs", "muse", "webhook", "sms", "smtp"}
+WATCH_SOURCES = {"greenhouse", "lever", "ashby", "smartrecruiters"}
+
+
+class IntegrationIn(BaseModel):
+    config: dict = Field(default_factory=dict)
+
+
+class WatchIn(BaseModel):
+    source: str
+    slug: str
+
+
+class AgentTokenIn(BaseModel):
+    name: str = "agent"
+    scopes: list[str] = ["applications:read", "applications:write"]
+    expires_days: int = 30
+
+
+def _slug_ok(slug: str) -> bool:
+    return bool(slug) and "/" not in slug and ".." not in slug and " " not in slug and len(slug) < 80
+
+
+@router.get("/integrations")
+def list_integrations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.query(UserIntegration).filter(UserIntegration.user_id == user.id).all()
+    return [public_view(r) for r in rows]
+
+
+@router.put("/integrations/{provider}")
+def put_integration(
+    provider: str,
+    payload: IntegrationIn,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    if provider not in PROVIDERS:
+        raise HTTPException(status_code=400, detail="Unknown provider")
+    config = dict(payload.config or {})
+    if provider == "webhook":
+        from app.ssrf import SSRFError, validate_public_url
+
+        try:
+            validate_public_url(str(config.get("url") or ""), allowed_schemes=("https",))
+        except SSRFError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        config["signing_secret"] = config.get("signing_secret") or secrets.token_urlsafe(24)
+    if provider == "llm":
+        from app.ssrf import SSRFError, validate_public_url
+
+        base = str(config.get("base_url") or "")
+        if base:
+            try:
+                validate_public_url(base, allowed_schemes=("https",))
+            except SSRFError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+    row = save_integration(db, user.id, provider, config)
+    audit(db, "key_rotate" if row.rotated_at else "key_create", provider, user.id, client_ip(request), purpose="integration", credential_id=row.id, actor="user")
+    db.commit()
+    body = public_view(row)
+    if provider == "webhook":
+        body["signing_secret_once"] = config["signing_secret"]
+    return body
+
+
+@router.post("/integrations/{provider}/test")
+def test_integration(
+    provider: str,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    row = (
+        db.query(UserIntegration)
+        .filter(UserIntegration.user_id == user.id, UserIntegration.provider == provider)
+        .one_or_none()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Not configured")
+    row.last_test_at = datetime.now(timezone.utc)
+    if fixtures_enabled():
+        row.status = "connected"
+        row.last_success_at = row.last_test_at
+        row.last_error = ""
+        audit(db, "integration_test", f"{provider}:fixture", user.id, client_ip(request))
+        db.commit()
+        return {"ok": True, "mode": "fixture", "provider": provider}
+    hosts = PROVIDER_HOSTS.get(provider) or []
+    if provider == "llm":
+        base = (row.public_meta or {}).get("base_url") or ""
+        try:
+            assert_allowed(base.rstrip("/") + "/models", [base.split("/")[2]] if "://" in base else [])
+        except Exception as exc:  # noqa: BLE001
+            row.status = "failing"
+            row.last_error = str(exc)[:300]
+            db.commit()
+            raise HTTPException(status_code=400, detail="LLM host failed allow-list") from exc
+    elif hosts:
+        try:
+            assert_allowed(f"https://{hosts[0]}/", hosts)
+        except Exception as exc:  # noqa: BLE001
+            row.status = "failing"
+            row.last_error = str(exc)[:300]
+            db.commit()
+            raise HTTPException(status_code=400, detail="Provider host failed allow-list") from exc
+    row.status = "connected"
+    row.last_success_at = row.last_test_at
+    audit(db, "integration_test", provider, user.id, client_ip(request))
+    db.commit()
+    return {"ok": True, "mode": "live", "provider": provider}
+
+
+@router.post("/integrations/{provider}/rotate")
+def rotate_integration(
+    provider: str,
+    payload: IntegrationIn,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    return put_integration(provider, payload, request, user, db, _)
+
+
+@router.delete("/integrations/{provider}")
+def delete_integration(
+    provider: str,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    row = (
+        db.query(UserIntegration)
+        .filter(UserIntegration.user_id == user.id, UserIntegration.provider == provider)
+        .one_or_none()
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Not found")
+    db.delete(row)
+    audit(db, "key_delete", provider, user.id, client_ip(request), purpose="integration", credential_id=row.id, actor="user")
+    db.commit()
+    return {"deleted": True}
+
+
+@router.get("/watchlist")
+def list_watchlist(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.query(WatchlistEntry).filter(WatchlistEntry.user_id == user.id).all()
+    return [{"id": r.id, "source": r.source, "slug": r.slug} for r in rows]
+
+
+@router.post("/watchlist")
+def add_watch(
+    payload: WatchIn,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    if payload.source not in WATCH_SOURCES or not _slug_ok(payload.slug):
+        raise HTTPException(status_code=400, detail="Invalid board slug")
+    row = WatchlistEntry(user_id=user.id, source=payload.source, slug=payload.slug.strip())
+    db.add(row)
+    audit(db, "watchlist_add", f"{payload.source}:{payload.slug}", user.id, client_ip(request))
+    db.commit()
+    return {"id": row.id, "source": row.source, "slug": row.slug}
+
+
+@router.delete("/watchlist/{entry_id}")
+def delete_watch(
+    entry_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    row = db.get(WatchlistEntry, entry_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True}
+
+
+@router.get("/agent-tokens")
+def list_tokens(user: User = Depends(require_mfa), db: Session = Depends(get_db)):
+    rows = db.query(AgentToken).filter(AgentToken.user_id == user.id).all()
+    return [
+        {
+            "id": r.id,
+            "name": r.name,
+            "scopes": r.scopes,
+            "expires_at": r.expires_at.isoformat() if r.expires_at else None,
+            "revoked_at": r.revoked_at.isoformat() if r.revoked_at else None,
+            "last_used_at": r.last_used_at.isoformat() if r.last_used_at else None,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/agent-tokens")
+def create_token(
+    payload: AgentTokenIn,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    from app.crypto import encrypt_secret
+
+    secret = secrets.token_urlsafe(32)
+    row = AgentToken(
+        user_id=user.id,
+        name=payload.name,
+        token_hash=hashlib.sha256(secret.encode()).hexdigest(),
+        secret_encrypted=encrypt_secret(secret),
+        scopes=payload.scopes,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=max(1, min(payload.expires_days, 365))),
+    )
+    db.add(row)
+    db.flush()
+    audit(db, "agent_token_create", row.id, user.id, client_ip(request))
+    db.commit()
+    return {"id": row.id, "token": secret, "expires_at": row.expires_at.isoformat()}
+
+
+@router.delete("/agent-tokens/{token_id}")
+def revoke_token(
+    token_id: str,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    row = db.get(AgentToken, token_id)
+    if not row or row.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Not found")
+    row.revoked_at = datetime.now(timezone.utc)
+    audit(db, "agent_token_revoke", token_id, user.id, client_ip(request))
+    db.commit()
+    return {"revoked": True}
+
+
+@router.get("/sources/health")
+def source_health(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    q = db.query(SourceHealth)
+    if user.role != "admin":
+        q = q.filter(SourceHealth.user_id == user.id)
+    rows = q.all()
+    return [
+        {
+            "source": r.source,
+            "mode": r.mode,
+            "fixture": r.mode == "fixture",
+            "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None,
+            "success_count": r.success_count,
+            "error_count": r.error_count,
+            "jobs_24h": r.jobs_24h,
+            "jobs_7d": r.jobs_7d,
+            "rate_limited": r.rate_limited,
+            "last_error": r.last_error,
+            "key_configured": r.key_configured,
+            "user_id": r.user_id,
+            "note": (
+                "Greenhouse, Lever, and Ashby boards skew toward technology roles. Use Adzuna, Jooble, Careerjet, and USAJOBS for broader titles."
+                if r.source in {"greenhouse", "lever", "ashby"}
+                else ""
+            ),
+        }
+        for r in rows
+    ]

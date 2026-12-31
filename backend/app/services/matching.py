@@ -8,40 +8,75 @@ def _tokens(text: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9+#.]{2,}", (text or "").lower())}
 
 
+def _rule(name: str, passed: bool, weight: int, contribution: int, detail: str) -> dict[str, Any]:
+    return {
+        "rule": name,
+        "result": "pass" if passed else "fail",
+        "weight": weight,
+        "contribution": contribution,
+        "detail": detail,
+    }
+
+
 def score_job(resume: dict[str, Any], prefs: dict[str, Any], job: dict[str, Any]) -> tuple[int, list[str]]:
+    score, explanation, _breakdown = score_job_detailed(resume, prefs, job)
+    return score, explanation
+
+
+def score_job_detailed(
+    resume: dict[str, Any], prefs: dict[str, Any], job: dict[str, Any]
+) -> tuple[int, list[str], dict[str, Any]]:
+    rules: list[dict[str, Any]] = []
     explanation: list[str] = []
     score = 0
 
     company = (job.get("company") or "").strip()
     blacklist = [c.lower() for c in (prefs.get("company_blacklist") or [])]
-    if company.lower() in blacklist:
-        return 0, [f"Company '{company}' is blacklisted."]
+    blocked = company.lower() in blacklist
+    if blocked:
+        rules.append(_rule("blacklist", False, 100, 0, f"Company '{company}' is blacklisted."))
+        breakdown = {
+            "score": 0,
+            "blocked": True,
+            "skip_reason": f"Company '{company}' is blacklisted.",
+            "rules": rules,
+            "matched_skills": [],
+            "missing_skills": [],
+        }
+        return 0, [breakdown["skip_reason"]], breakdown
+    rules.append(_rule("blacklist", True, 0, 0, "Company is not blacklisted."))
 
     titles = [t.lower() for t in (prefs.get("target_titles") or []) if t]
     job_title = (job.get("title") or "").lower()
     title_hit = any(t in job_title or job_title in t for t in titles) if titles else True
     if titles:
-        if title_hit:
-            score += 35
-            explanation.append(f"Title '{job.get('title')}' matches a target title.")
-        else:
-            explanation.append(f"Title '{job.get('title')}' is outside target titles.")
+        contrib = 35 if title_hit else 0
+        score += contrib
+        detail = (
+            f"Title '{job.get('title')}' matches a target title."
+            if title_hit
+            else f"Title '{job.get('title')}' is outside target titles."
+        )
+        rules.append(_rule("title", title_hit, 35, contrib, detail))
+        explanation.append(detail)
     else:
         score += 20
+        rules.append(_rule("title", True, 20, 20, "No target titles set; title scored neutrally."))
         explanation.append("No target titles set; title scored neutrally.")
 
     skills = [s.lower() for s in (resume.get("skills") or [])]
     desc_tokens = _tokens(job.get("description") or "") | _tokens(job.get("title") or "")
     overlap = [s for s in skills if s in desc_tokens or any(part in desc_tokens for part in s.split())]
+    missing = [s for s in skills if s not in overlap]
     if skills:
         ratio = len(overlap) / max(len(skills), 1)
         skill_pts = int(round(35 * min(ratio * 1.6, 1.0)))
         score += skill_pts
-        if overlap:
-            explanation.append("Skill overlap: " + ", ".join(overlap[:8]) + ".")
-        else:
-            explanation.append("No direct skill overlap with the posting.")
+        detail = ("Skill overlap: " + ", ".join(overlap[:8]) + ".") if overlap else "No direct skill overlap with the posting."
+        rules.append(_rule("skills", bool(overlap), 35, skill_pts, detail))
+        explanation.append(detail)
     else:
+        rules.append(_rule("skills", False, 35, 0, "Resume has no skills listed."))
         explanation.append("Resume has no skills listed.")
 
     remote_only = bool(prefs.get("remote_only"))
@@ -49,33 +84,59 @@ def score_job(resume: dict[str, Any], prefs: dict[str, Any], job: dict[str, Any]
     locations = [loc.lower() for loc in (prefs.get("locations") or [])]
     job_loc = (job.get("location") or "").lower()
     if remote_only:
-        if job_remote:
-            score += 15
-            explanation.append("Role is remote, matching remote-only preference.")
-        else:
-            explanation.append("Role is not remote while remote-only is set.")
+        loc_pass = job_remote
+        contrib = 15 if loc_pass else 0
+        detail = "Role is remote, matching remote-only preference." if loc_pass else "Role is not remote while remote-only is set."
     else:
-        if job_remote or not locations or any(loc in job_loc for loc in locations):
-            score += 15
-            explanation.append("Location/remote rules satisfied.")
-        else:
-            explanation.append("Location does not match preferred locations.")
+        loc_pass = job_remote or not locations or any(loc in job_loc for loc in locations)
+        contrib = 15 if loc_pass else 0
+        detail = "Location/remote rules satisfied." if loc_pass else "Location does not match preferred locations."
+    score += contrib
+    rules.append(_rule("location", loc_pass, 15, contrib, detail))
+    explanation.append(detail)
 
     min_salary = int(prefs.get("min_salary") or 0)
     job_sal = job.get("salary_max") or job.get("salary_min")
     if min_salary:
         if job_sal is None:
             score += 5
+            rules.append(_rule("salary", True, 15, 5, "Posting has no salary; salary treated as unknown."))
             explanation.append("Posting has no salary; salary treated as unknown.")
         elif int(job_sal) >= min_salary:
             score += 15
+            rules.append(_rule("salary", True, 15, 15, f"Posted compensation meets minimum ${min_salary:,}."))
             explanation.append(f"Posted compensation meets minimum ${min_salary:,}.")
         else:
+            rules.append(_rule("salary", False, 15, 0, f"Posted compensation is below minimum ${min_salary:,}."))
             explanation.append(f"Posted compensation is below minimum ${min_salary:,}.")
     else:
         score += 10
+        rules.append(_rule("salary", True, 10, 10, "No minimum salary set."))
         explanation.append("No minimum salary set.")
+
+    senior_tokens = ("senior", "staff", "principal", "lead")
+    wants_senior = any(any(tok in t for tok in senior_tokens) for t in titles)
+    job_senior = any(tok in job_title for tok in senior_tokens)
+    if wants_senior:
+        senior_pass = job_senior
+        contrib = 5 if senior_pass else 0
+        detail = "Seniority matches the target titles." if senior_pass else "Posting seniority is below the target titles."
+    else:
+        senior_pass = True
+        contrib = 0
+        detail = "No seniority constraint set."
+    score += contrib
+    rules.append(_rule("seniority", senior_pass, 5, contrib, detail))
+    explanation.append(detail)
 
     score = max(0, min(100, score))
     explanation.append(f"Composite match score: {score}.")
-    return score, explanation
+    breakdown = {
+        "score": score,
+        "blocked": False,
+        "skip_reason": "",
+        "rules": rules,
+        "matched_skills": overlap,
+        "missing_skills": missing,
+    }
+    return score, explanation, breakdown

@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.audit import audit
 from app.crypto import current_key_version, decrypt_secret, encrypt_secret
 from app.db import get_db
-from app.deps import require_csrf, require_mfa
+from app.deps import client_ip, require_csrf, require_mfa
 from app.models import PortalCredential, User, UserApiKey
 from app.schemas import ApiKeyIn, CredentialIn
 from app.ssrf import SSRFError, validate_public_url
@@ -46,16 +47,29 @@ def put_credential(
             key_version=ver,
         )
         db.add(row)
+    audit(db, "key_create", row.portal, user.id, purpose="portal_credential", credential_id=row.id, actor="user")
     db.commit()
     return {"id": row.id, "portal": row.portal, "username": row.username}
 
 
 @router.get("/credentials/{cred_id}/reveal")
-def reveal_credential(cred_id: str, user: User = Depends(require_mfa), db: Session = Depends(get_db)):
+def reveal_credential(cred_id: str, request: Request, user: User = Depends(require_mfa), db: Session = Depends(get_db)):
     row = db.get(PortalCredential, cred_id)
     if not row or row.user_id != user.id:
         raise HTTPException(status_code=404, detail="Not found")
-    return {"password": decrypt_secret(row.password_encrypted)}
+    password = decrypt_secret(row.password_encrypted)
+    audit(
+        db,
+        "credential_decrypt",
+        row.portal,
+        user.id,
+        client_ip(request),
+        purpose="reveal",
+        credential_id=row.id,
+        actor="user",
+    )
+    db.commit()
+    return {"password": password}
 
 
 @router.post("/api-keys")

@@ -18,6 +18,31 @@ def _db():
     return SessionLocal()
 
 
+@celery_app.task(name="app.workers.tasks.parse_resume_upload")
+def parse_resume_upload(filename: str, payload_b64: str) -> str:
+    import base64
+
+    from app.services.resume_parse import parse_resume_bytes
+
+    return parse_resume_bytes(filename, base64.b64decode(payload_b64))
+
+
+@celery_app.task(name="app.workers.tasks.flush_apply_alerts")
+def flush_apply_alerts() -> int:
+    from app.models import User
+    from app.services.apply_alerts import flush_alerts
+
+    db = _db()
+    try:
+        total = 0
+        for user in db.query(User).all():
+            total += flush_alerts(db, user)
+        db.commit()
+        return total
+    finally:
+        db.close()
+
+
 @celery_app.task(name="app.workers.tasks.render_html_pdf_b64")
 def render_html_pdf_b64(html: str) -> str:
     from app.services.pdf_chromium import render_pdf_chromium
@@ -67,7 +92,27 @@ def handle_inbox_message(message_id: str) -> str:
         if not msg:
             return "missing"
         settings = get_settings()
+        from app.services.alerts import parse_alert_email
+        from app.models import Job
+
         msg.classification = classify_email(msg.subject, msg.body)
+        if msg.classification == "other" and (msg.auth_verified or (msg.dkim_pass and msg.spf_pass)):
+            for alert in parse_alert_email(msg.sender, msg.subject, msg.body):
+                db.add(
+                    Job(
+                        source=alert["source"],
+                        external_id=alert["canonical"] or alert["url"],
+                        company=alert["company"],
+                        title=alert["title"],
+                        location=alert["location"],
+                        url=alert["url"],
+                        apply_url=alert["apply_url"],
+                        description="",
+                        canonical_key=alert["canonical"],
+                    )
+                )
+            if parse_alert_email(msg.sender, msg.subject, msg.body):
+                msg.classification = "job_alert"
         user = None
         if msg.user_id:
             user = db.get(User, msg.user_id)

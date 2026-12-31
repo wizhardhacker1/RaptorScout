@@ -35,15 +35,24 @@ const empty: Resume = {
 export default function ResumePage() {
   const [resume, setResume] = useState<Resume>(empty);
   const [status, setStatus] = useState("");
+  const [versions, setVersions] = useState<{ id: string; version_number: number; change_note: string; archived: boolean }[]>([]);
+  const [diff, setDiff] = useState("");
+
+  async function loadVersions() {
+    setVersions(await api("/api/resume/versions"));
+  }
 
   useEffect(() => {
     api<Resume>("/api/resume").then(setResume).catch(() => setResume(empty));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
+    loadVersions().catch(() => setVersions([]));
   }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    await api("/api/resume", { method: "PUT", body: JSON.stringify(resume) });
+    await api("/api/resume", { method: "PUT", body: JSON.stringify({ ...resume, change_note: "Edited in resume builder" }) });
     setStatus("Saved");
+    await loadVersions();
   }
 
   return (
@@ -150,6 +159,26 @@ export default function ResumePage() {
         <button className="rounded-full bg-ink text-bg px-5 py-2">Save resume</button>
         {status && <span className="ml-3 text-sm text-mute">{status}</span>}
       </form>
+      <section className="panel mt-8 p-6 space-y-3">
+        <h2 className="font-display text-2xl">Versions</h2>
+        {versions.map((version) => (
+          <div key={version.id} className="flex flex-wrap items-center gap-3 text-sm">
+            <span>v{version.version_number}</span>
+            <span className="text-mute">{version.change_note}</span>
+            {version.archived && <span className="text-mute">archived</span>}
+            <button type="button" className="underline" onClick={async () => {
+              const data = await api<{ changes: { field: string }[] }>(`/api/resume/versions/${version.id}/diff`);
+              setDiff(data.changes.map((c) => c.field).join(", ") || "No field changes");
+            }}>Diff</button>
+            <button type="button" className="underline" onClick={async () => {
+              await api(`/api/resume/versions/${version.id}/restore`, { method: "POST" });
+              setResume(await api<Resume>("/api/resume"));
+              await loadVersions();
+            }}>Restore</button>
+          </div>
+        ))}
+        {diff && <p className="text-sm text-mute">Changed fields: {diff}</p>}
+      </section>
     </Shell>
   );
 }

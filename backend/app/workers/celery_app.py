@@ -33,6 +33,10 @@ celery_app.conf.update(
             "task": "app.workers.tasks.poll_imap",
             "schedule": crontab(minute="*/5"),
         },
+        "flush-apply-alerts": {
+            "task": "app.workers.tasks.flush_apply_alerts",
+            "schedule": crontab(minute="*/5"),
+        },
         "daily-digest": {
             "task": "app.workers.tasks.send_daily_digests",
             "schedule": crontab(hour=13, minute=0),

@@ -65,7 +65,7 @@ def test_discovery_tailor_pdf_and_tracker(client):
     assert disc.json()["created"] >= 1
     apps = client.get("/api/applications").json()
     assert apps
-    match = [a for a in apps if a["job"]["company"] == "Aether Propulsion"][0]
+    match = [a for a in apps if a["job"]["company"] == "Aether Propulsion" and a["job"]["source"] == "fixture"][0]
     assert match["match_score"] >= 85
     assert match["pdf_object_key"]
     pdf = client.get(f"/api/applications/{match['id']}/pdf/download")

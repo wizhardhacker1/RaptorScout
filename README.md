@@ -13,7 +13,11 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - AES-256-GCM credential vault for portal passwords and user API keys, with versioned keys for rotation.
 - Master resume builder: headline, rich-text summary, experience, education, skills, metrics, and a behavioral Q&A bank.
 - Job preferences: target titles, remote/location rules, minimum salary, company blacklist, match threshold (default 85%), daily apply cap, and board tokens.
-- Job discovery from a local fixture source plus the public Greenhouse, Lever, and Ashby board APIs.
+- Adaptive onboarding interview, O*NET occupation search, and a minor-safe job filter.
+- Job discovery from a local fixture source plus Greenhouse, Lever, Ashby, Adzuna, USAJOBS, Jooble, Careerjet, Remotive, The Muse, and SmartRecruiters.
+- Per-user integrations, company watchlist, source health, credential vault status, and a bring-your-own-agent API documented in `docs/agent-api.md`.
+- Hands-off auto-approve by default, with a review queue when the score, quality checks, or source require it.
+- Apply alerts, immutable master resume versions, and a hash-chained activity log with CSV export.
 - Match-score explanations, duplicate-application guard, and per-user daily caps.
 - Resume tailoring through an LLM provider abstraction. Development, tests, and CI use a deterministic mock and never call a paid API.
 - ATS PDFs rendered by headless Chromium (`page.pdf`) from the same HTML template. JavaScript is disabled and every network request except `data:` URLs is blocked.
@@ -156,7 +160,7 @@ Set `ADMIN_EMAILS` to a comma-separated list of admin addresses, then rebuild or
 
 ## Known limits
 
-- Live Greenhouse, Lever, and Ashby board APIs are implemented but were not exercised against production boards in this environment. Local discovery uses `fixtures/jobs.json`.
+- Live job-board APIs are implemented but were not exercised against production boards in this environment. Tests and CI use recorded fixtures. Greenhouse, Lever, and Ashby boards skew toward technology roles.
 - SMTP, Twilio-compatible SMS, and IMAP are implemented and stay inactive until those credentials are configured. They were not exercised against live providers.
 - Auto-apply stops at CAPTCHAs and unsupported form steps and asks the user to finish the application.
 - The GitHub release lookup on the System page calls only `api.github.com`. If that host resolves to a private or metadata address, the page shows the SSRF error and the rest of the status payload still loads.

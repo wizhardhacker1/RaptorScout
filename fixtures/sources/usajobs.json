@@ -1,0 +1,17 @@
+{
+  "SearchResult": {
+    "SearchResultItems": [
+      {
+        "MatchedObjectId": "6001",
+        "MatchedObjectDescriptor": {
+          "PositionTitle": "IT Specialist",
+          "OrganizationName": "Example Agency",
+          "PositionLocationDisplay": "Remote",
+          "PositionURI": "https://www.usajobs.gov/job/6001",
+          "UserArea": {"Details": {"JobSummary": "python systems remote"}},
+          "PositionRemuneration": [{"MinimumRange": "120000", "MaximumRange": "150000"}]
+        }
+      }
+    ]
+  }
+}

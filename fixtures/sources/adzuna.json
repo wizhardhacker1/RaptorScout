@@ -1,0 +1,14 @@
+{
+  "results": [
+    {
+      "id": "7001",
+      "title": "Senior Software Engineer",
+      "company": {"display_name": "Helio Works"},
+      "location": {"display_name": "Remote"},
+      "redirect_url": "https://www.adzuna.com/details/7001",
+      "description": "python fastapi remote",
+      "salary_min": 170000,
+      "salary_max": 210000
+    }
+  ]
+}

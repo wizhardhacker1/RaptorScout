@@ -38,7 +38,17 @@ class User(Base):
     mfa_secret_encrypted: Mapped[str] = mapped_column(Text, default="")
     onboarding_complete: Mapped[bool] = mapped_column(Boolean, default=False)
     auto_apply_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
-    review_queue_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    review_queue_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    review_mode: Mapped[str] = mapped_column(String(20), default="auto")
+    auto_submit_threshold: Mapped[int] = mapped_column(Integer, default=85)
+    review_floor: Mapped[int] = mapped_column(Integer, default=70)
+    interview_state: Mapped[dict] = mapped_column(JSON, default=dict)
+    under_18: Mapped[bool] = mapped_column(Boolean, default=False)
+    notify_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
+    quiet_hours_start: Mapped[str] = mapped_column(String(5), default="")
+    quiet_hours_end: Mapped[str] = mapped_column(String(5), default="")
+    alert_batch_minutes: Mapped[int] = mapped_column(Integer, default=15)
+    audit_retention_days: Mapped[int] = mapped_column(Integer, default=365)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notify_email: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -81,6 +91,7 @@ class Resume(Base):
     skills: Mapped[list] = mapped_column(JSON, default=list)
     metrics: Mapped[list] = mapped_column(JSON, default=list)
     behavioral_qa: Mapped[list] = mapped_column(JSON, default=list)
+    current_version_id: Mapped[str] = mapped_column(String(36), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates="resume")
@@ -102,6 +113,11 @@ class JobPreference(Base):
     lever_companies: Mapped[list] = mapped_column(JSON, default=list)
     ashby_boards: Mapped[list] = mapped_column(JSON, default=list)
     auto_apply: Mapped[bool] = mapped_column(Boolean, default=False)
+    min_pay: Mapped[int] = mapped_column(Integer, default=0)
+    pay_period: Mapped[str] = mapped_column(String(20), default="salary")
+    schedule: Mapped[str] = mapped_column(String(80), default="")
+    job_types: Mapped[list] = mapped_column(JSON, default=list)
+    radius_miles: Mapped[int] = mapped_column(Integer, default=25)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     user: Mapped[User] = relationship(back_populates="preferences")
@@ -148,6 +164,8 @@ class Job(Base):
     apply_url: Mapped[str] = mapped_column(String(1000), default="")
     description: Mapped[str] = mapped_column(Text, default="")
     raw: Mapped[dict] = mapped_column(JSON, default=dict)
+    canonical_key: Mapped[str] = mapped_column(String(500), default="", index=True)
+    attribution: Mapped[str] = mapped_column(String(300), default="")
     discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -161,11 +179,19 @@ class Application(Base):
     status: Mapped[str] = mapped_column(String(40), default="queued", index=True)
     match_score: Mapped[int] = mapped_column(Integer, default=0)
     match_explanation: Mapped[list] = mapped_column(JSON, default=list)
+    match_breakdown: Mapped[dict] = mapped_column(JSON, default=dict)
     tailored_resume: Mapped[dict] = mapped_column(JSON, default=dict)
+    cover_letter: Mapped[str] = mapped_column(Text, default="")
+    qa_answers: Mapped[list] = mapped_column(JSON, default=list)
     pdf_object_key: Mapped[str] = mapped_column(String(500), default="")
+    pdf_sha256: Mapped[str] = mapped_column(String(64), default="")
+    approved_pdf_sha256: Mapped[str] = mapped_column(String(64), default="")
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     interview_prep: Mapped[dict] = mapped_column(JSON, default=dict)
     action_reason: Mapped[str] = mapped_column(String(300), default="")
     quality_notes: Mapped[str] = mapped_column(Text, default="")
+    skip_reason: Mapped[str] = mapped_column(String(300), default="")
+    master_version_id: Mapped[str] = mapped_column(String(36), default="", index=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -207,6 +233,9 @@ class InboxMessage(Base):
     body: Mapped[str] = mapped_column(Text, default="")
     classification: Mapped[str] = mapped_column(String(40), default="other")
     processed: Mapped[bool] = mapped_column(Boolean, default=False)
+    dkim_pass: Mapped[bool] = mapped_column(Boolean, default=False)
+    spf_pass: Mapped[bool] = mapped_column(Boolean, default=False)
+    auth_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -228,6 +257,121 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(80), index=True)
     detail: Mapped[str] = mapped_column(Text, default="")
     ip: Mapped[str] = mapped_column(String(64), default="")
+    prev_hash: Mapped[str] = mapped_column(String(64), default="")
+    row_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    purpose: Mapped[str] = mapped_column(String(80), default="")
+    application_id: Mapped[str] = mapped_column(String(36), default="")
+    credential_id: Mapped[str] = mapped_column(String(36), default="")
+    actor: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UserIntegration(Base):
+    __tablename__ = "user_integrations"
+    __table_args__ = (UniqueConstraint("user_id", "provider", name="uq_user_provider"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(40), index=True)
+    config_encrypted: Mapped[str] = mapped_column(Text, default="")
+    public_meta: Mapped[dict] = mapped_column(JSON, default=dict)
+    last4: Mapped[str] = mapped_column(String(8), default="")
+    key_version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String(40), default="connected")
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WatchlistEntry(Base):
+    __tablename__ = "watchlist_entries"
+    __table_args__ = (UniqueConstraint("user_id", "source", "slug", name="uq_watch_slug"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(40))
+    slug: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AgentToken(Base):
+    __tablename__ = "agent_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120), default="agent")
+    token_hash: Mapped[str] = mapped_column(String(64), index=True)
+    secret_encrypted: Mapped[str] = mapped_column(Text)
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AgentReplay(Base):
+    __tablename__ = "agent_replays"
+    __table_args__ = (UniqueConstraint("token_id", "signature", name="uq_agent_replay"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    token_id: Mapped[str] = mapped_column(ForeignKey("agent_tokens.id", ondelete="CASCADE"), index=True)
+    signature: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SourceHealth(Base):
+    __tablename__ = "source_health"
+    __table_args__ = (UniqueConstraint("user_id", "source", name="uq_user_source_health"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    source: Mapped[str] = mapped_column(String(40), index=True)
+    mode: Mapped[str] = mapped_column(String(20), default="live")
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    success_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+    jobs_24h: Mapped[int] = mapped_column(Integer, default=0)
+    jobs_7d: Mapped[int] = mapped_column(Integer, default=0)
+    rate_limited: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_error: Mapped[str] = mapped_column(String(300), default="")
+    key_configured: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class BookmarkSave(Base):
+    __tablename__ = "bookmark_saves"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(String(1000))
+    title: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ResumeVersion(Base):
+    __tablename__ = "resume_versions"
+    __table_args__ = (UniqueConstraint("user_id", "version_number", name="uq_user_resume_version"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    change_note: Mapped[str] = mapped_column(String(300), default="")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AlertQueue(Base):
+    __tablename__ = "alert_queue"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    event: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    flushed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
