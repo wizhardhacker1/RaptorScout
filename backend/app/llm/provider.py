@@ -113,7 +113,6 @@ def get_llm_provider() -> LLMProvider:
         or os.getenv("CI")
         or os.getenv("PYTEST_CURRENT_TEST")
         or not settings.llm_api_key
-        or settings.llm_provider == "mock"
     )
     if force_mock:
         return MockLLMProvider()

@@ -26,13 +26,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [aiBanner, setAiBanner] = useState("");
 
   useEffect(() => {
     currentUser().then((u) => {
       if (!u) router.replace("/login");
       else {
         setUser(u);
+        if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
         if (u.mfa_enabled && !u.onboarding_complete && pathname !== "/onboarding") router.replace("/onboarding");
+        if (u.role === "admin") {
+          api<{ banner: string }>("/api/admin/ai-status")
+            .then((status) => setAiBanner(status.banner || ""))
+            .catch(() => setAiBanner(""));
+        }
       }
     });
   }, [router, pathname]);
@@ -67,7 +74,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="flex-1 px-8 py-10 lg:px-14 lg:py-12 max-w-6xl">{children}</main>
+      <main className="flex-1 px-8 py-10 lg:px-14 lg:py-12 max-w-6xl">
+        {aiBanner && <p className="mb-6 rounded-2xl border border-raised px-4 py-3 text-sm">{aiBanner}</p>}
+        {children}
+      </main>
     </div>
   );
 }

@@ -7,6 +7,7 @@ export type User = {
   auto_apply_enabled: boolean;
   review_queue_enabled: boolean;
   role: string;
+  must_change_password?: boolean;
   proxy_inbox: string;
 };
 

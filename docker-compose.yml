@@ -10,6 +10,8 @@ services:
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:-admin@localhost}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+      CADDY_HSTS: ${CADDY_HSTS:-max-age=300}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -21,7 +23,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD", "wget", "--no-check-certificate", "-qO-", "https://localhost/login"]
+      test: ["CMD-SHELL", "wget --no-check-certificate -qO- --header \"Host: $${PUBLIC_HOST}\" https://127.0.0.1/login >/dev/null"]
       interval: 15s
       timeout: 5s
       retries: 8
