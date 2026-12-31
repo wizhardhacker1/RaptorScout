@@ -7,10 +7,10 @@ import { Logo } from "./Logo";
 import { api, currentUser, type User } from "@/lib/api";
 
 const NAV = [
-  { href: "/tracker", label: "Flight plan" },
+  { href: "/tracker", label: "Applications" },
   { href: "/resume", label: "Resume" },
   { href: "/preferences", label: "Preferences" },
-  { href: "/notifications", label: "Signals" },
+  { href: "/notifications", label: "Notifications" },
   { href: "/onboarding", label: "Onboarding" },
 ];
 
@@ -34,8 +34,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen flex">
-      <aside className="w-60 shrink-0 border-r border-raised bg-surface/80 backdrop-blur-sm px-5 py-8 flex flex-col gap-8">
+    <div className="relative z-10 min-h-screen flex">
+      <aside className="w-64 shrink-0 px-6 py-8 flex flex-col gap-10">
         <Logo />
         <nav className="flex flex-col gap-1">
           {[...NAV, ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
@@ -44,21 +44,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`px-3 py-2 text-sm tracking-wide ${active ? "bg-raised text-ink" : "text-mute hover:text-ink"}`}
+                className={`rounded-full px-4 py-2.5 text-sm ${active ? "bg-ink text-bg" : "text-mute hover:text-ink hover:bg-surface"}`}
               >
                 {item.label}
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto text-xs text-mute space-y-2">
-          <div>{user?.email}</div>
+        <div className="mt-auto text-sm text-mute space-y-3">
+          <div className="truncate">{user?.email}</div>
           <button onClick={logout} className="text-ink underline-offset-4 hover:underline">
             Sign out
           </button>
         </div>
       </aside>
-      <main className="flex-1 px-10 py-10 max-w-6xl">{children}</main>
+      <main className="flex-1 px-8 py-10 lg:px-14 lg:py-12 max-w-6xl">{children}</main>
     </div>
   );
 }

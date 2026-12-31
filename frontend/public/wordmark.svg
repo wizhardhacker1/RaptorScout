@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 48" role="img" aria-label="RaptorScout">
-  <polygon points="24,3 44,14 44,34 24,45 4,34 4,14" fill="#181C1F" stroke="#FFFFFF" stroke-width="2"/>
-  <circle cx="24" cy="24" r="8" fill="none" stroke="#FFFFFF" stroke-width="2"/>
-  <circle cx="24" cy="24" r="2.4" fill="#FFFFFF"/>
-  <text x="56" y="31" fill="#FFFFFF" font-family="IBM Plex Sans, Arial, sans-serif" font-size="22" letter-spacing="1.5">RaptorScout</text>
+  <g transform="translate(2 2) scale(0.7)">
+    <path fill="#FFFFFF" d="M6 46 L26 10 L36 16 L22 40 L34 46 L26 54 Z"/>
+    <path fill="#FFFFFF" d="M28 46 L48 10 L58 16 L44 40 L56 46 L48 54 Z"/>
+  </g>
+  <text x="54" y="31" fill="#FFFFFF" font-family="Outfit, Avenir Next, sans-serif" font-size="24" font-weight="560">RaptorScout</text>
 </svg>

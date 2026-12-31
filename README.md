@@ -4,6 +4,8 @@ RaptorScout is a containerized autonomous job-search platform. A user registers,
 
 The stack is Caddy, Next.js, FastAPI, PostgreSQL, Redis, Celery, a Playwright worker, and MinIO. Only Caddy publishes ports.
 
+The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case RaptorScout wordmark, and a faint small-tile honeycomb that fades toward the content. The palette stays `#0F1112`, `#181C1F`, `#22272B`, and `#FFFFFF`.
+
 ## Features
 
 - Email/password registration with Argon2id hashes, HTTP-only session cookies, CSRF protection, and login lockout.

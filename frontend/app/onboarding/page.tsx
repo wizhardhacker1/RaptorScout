@@ -83,12 +83,12 @@ export default function OnboardingPage() {
 
   return (
     <Shell>
-      <p className="text-mute text-sm tracking-[0.2em] uppercase">Onboarding</p>
-      <h1 className="text-4xl mt-2">Build the flight plan</h1>
+      <p className="text-mute text-sm">Onboarding</p>
+      <h1 className="font-display text-4xl mt-2 tracking-tight">Build your profile</h1>
       <p className="text-mute mt-3 max-w-2xl">Master resume first, then targeting rules. Auto-apply stays off until you enable it after MFA.</p>
       {error && <p className="mt-4">{error}</p>}
       {step === 1 ? (
-        <form onSubmit={saveResume} className="mt-8 grid grid-cols-2 gap-4 bg-surface/80 border border-raised p-6">
+        <form onSubmit={saveResume} className="mt-8 grid grid-cols-2 gap-4 panel p-6">
           <input name="headline" placeholder="Headline" required className="px-3 py-2 col-span-2" />
           <input name="email" placeholder="Email" className="px-3 py-2" />
           <input name="phone" placeholder="Phone" className="px-3 py-2" />
@@ -105,7 +105,7 @@ export default function OnboardingPage() {
           <button className="col-span-2 bg-ink text-bg py-2">Save resume</button>
         </form>
       ) : (
-        <form onSubmit={savePrefs} className="mt-8 grid grid-cols-2 gap-4 bg-surface/80 border border-raised p-6">
+        <form onSubmit={savePrefs} className="mt-8 grid grid-cols-2 gap-4 panel p-6">
           <input name="titles" placeholder="Target titles, comma separated" required className="px-3 py-2 col-span-2" />
           <input name="min_salary" type="number" placeholder="Min salary" className="px-3 py-2" />
           <input name="threshold" type="number" defaultValue={85} className="px-3 py-2" />

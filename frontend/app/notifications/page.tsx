@@ -25,12 +25,12 @@ export default function NotificationsPage() {
 
   return (
     <Shell>
-      <p className="text-mute text-sm tracking-[0.2em] uppercase">Notification center</p>
-      <h1 className="text-4xl mt-2">Signals</h1>
+      <p className="text-mute text-sm">Notification center</p>
+      <h1 className="font-display text-4xl mt-2 tracking-tight">Notifications</h1>
       <div className="mt-8 space-y-3">
         {notes.length === 0 && <p className="text-mute">No signals yet.</p>}
         {notes.map((n) => (
-          <article key={n.id} className={`border border-raised p-4 ${n.read ? "bg-surface/50" : "bg-surface"}`}>
+          <article key={n.id} className={`panel p-5 ${n.read ? "opacity-70" : ""}`}>
             <div className="flex justify-between gap-4">
               <h2 className="text-lg">{n.title}</h2>
               {!n.read && (

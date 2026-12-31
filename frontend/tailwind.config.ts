@@ -13,8 +13,11 @@ const config: Config = {
         line: "#2C3237",
       },
       fontFamily: {
-        sans: ["IBM Plex Sans", "ui-sans-serif", "system-ui", "sans-serif"],
-        display: ["IBM Plex Sans", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["var(--font-display)", "Avenir Next", "Segoe UI", "sans-serif"],
+        display: ["var(--font-display)", "Avenir Next", "Segoe UI", "sans-serif"],
+      },
+      borderRadius: {
+        panel: "1.25rem",
       },
     },
   },

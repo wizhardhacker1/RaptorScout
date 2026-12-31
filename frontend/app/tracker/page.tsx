@@ -62,23 +62,23 @@ export default function TrackerPage() {
     <Shell>
       <div className="flex items-end justify-between gap-6">
         <div>
-          <p className="text-mute text-sm tracking-[0.2em] uppercase">Live tracker</p>
-          <h1 className="text-5xl mt-2">Flight plan</h1>
+          <p className="text-mute text-sm">Applications</p>
+          <h1 className="font-display text-5xl mt-2 tracking-tight">Your pipeline</h1>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setView(view === "kanban" ? "table" : "kanban")} className="border border-raised px-3 py-2 text-sm">
+          <button onClick={() => setView(view === "kanban" ? "table" : "kanban")} className="rounded-full border border-raised px-4 py-2 text-sm">
             {view === "kanban" ? "Table" : "Kanban"}
           </button>
-          <button onClick={discover} className="bg-ink text-bg px-4 py-2 text-sm">
+          <button onClick={discover} className="rounded-full bg-ink text-bg px-4 py-2 text-sm">
             Discover jobs
           </button>
         </div>
       </div>
       <div className="mt-8 grid grid-cols-5 gap-4">
         {COLUMNS.map((col) => (
-          <div key={col.id} className="bg-surface/70 border border-raised p-4">
-            <div className="text-4xl font-medium">{counts[col.id] || 0}</div>
-            <div className="text-xs uppercase tracking-widest text-mute mt-1">{col.label}</div>
+          <div key={col.id} className="panel p-4">
+            <div className="font-display text-4xl">{counts[col.id] || 0}</div>
+            <div className="text-sm text-mute mt-1">{col.label}</div>
           </div>
         ))}
       </div>
@@ -90,7 +90,7 @@ export default function TrackerPage() {
               {apps
                 .filter((a) => a.status === col.id)
                 .map((app) => (
-                  <article key={app.id} className="bg-surface border border-raised p-4">
+                  <article key={app.id} className="panel p-4">
                     <div className="text-sm text-mute">{app.job.company}</div>
                     <h2 className="text-lg mt-1">{app.job.title}</h2>
                     <div className="text-3xl mt-3">{app.match_score}</div>
