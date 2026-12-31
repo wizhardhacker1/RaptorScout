@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import time
+from pathlib import Path
 
 import pyotp
 
@@ -169,7 +170,7 @@ def test_fixture_adapter_and_dedupe():
 
 
 def test_alert_parser_and_bookmark(client):
-    body = open("/workspace/fixtures/alerts/linkedin.txt").read()
+    body = (Path(__file__).resolve().parents[2] / "fixtures" / "alerts" / "linkedin.txt").read_text()
     jobs = parse_alert_email("jobs-noreply@linkedin.com", "Job alert: Senior Software Engineer", body)
     assert jobs
     assert jobs[0]["ats_url"].startswith("https://boards.greenhouse.io/")
