@@ -8,6 +8,15 @@ export type User = {
   review_queue_enabled: boolean;
   role: string;
   must_change_password?: boolean;
+  disabled?: boolean;
+  has_avatar?: boolean;
+  trial?: {
+    active: boolean;
+    expired: boolean;
+    ends_at: string | null;
+    application_limit: number | null;
+    applications_used: number;
+  };
   proxy_inbox: string;
 };
 

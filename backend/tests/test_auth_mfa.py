@@ -21,7 +21,7 @@ def test_register_mfa_login_and_recovery(client):
     verified = client.post("/api/auth/mfa/verify-setup", json={"code": code})
     assert verified.status_code == 200, verified.text
     recovery = verified.json()["recovery_codes"]
-    assert len(recovery) == 8
+    assert len(recovery) == 10
     refresh_csrf(client)
 
     client.post("/api/auth/logout")

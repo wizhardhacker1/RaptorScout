@@ -39,6 +39,8 @@ def get_current_user(
     user = db.get(User, payload.get("sub"))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if user.disabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
     return user
 
 
@@ -59,6 +61,8 @@ def get_mfa_pending_user(
     user = db.get(User, payload.get("sub"))
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    if user.disabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
     return user
 
 
@@ -80,9 +84,23 @@ def require_mfa(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-def require_admin(user: User = Depends(require_mfa)) -> User:
+def staff_role(user: User) -> str:
     settings = get_settings()
-    if user.role != "admin" and user.email.lower() not in settings.admin_email_set:
+    if user.role == "admin" or user.email.lower() in settings.admin_email_set:
+        return "admin"
+    if user.role == "support":
+        return "support"
+    return "user"
+
+
+def require_staff(user: User = Depends(require_mfa)) -> User:
+    if staff_role(user) not in {"admin", "support"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Staff role required")
+    return user
+
+
+def require_admin(user: User = Depends(require_mfa)) -> User:
+    if staff_role(user) != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required")
     return user
 

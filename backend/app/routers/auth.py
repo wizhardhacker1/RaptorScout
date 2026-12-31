@@ -1,20 +1,36 @@
 from __future__ import annotations
 
+import hashlib
 import io
+import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 import qrcode
 from qrcode.image.svg import SvgPathImage
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.audit import audit
 from app.config import get_settings
 from app.crypto import encrypt_secret, decrypt_secret
 from app.db import get_db
-from app.deps import client_ip, get_current_user, get_mfa_pending_user, require_csrf
-from app.models import JobPreference, RecoveryCode, Resume, User
-from app.schemas import LoginIn, MFACodeIn, PasswordChangeIn, RecoveryIn, RegisterIn
+from app.deps import client_ip, get_current_user, get_mfa_pending_user, require_csrf, staff_role
+from app.models import JobPreference, PasswordResetToken, RecoveryCode, Resume, User
+from app.services.avatar import MAX_AVATAR_BYTES, reencode_avatar
+from app.services.notify import send_email
+from app.services.storage import get_bytes, put_bytes
+from app.schemas import (
+    LoginIn,
+    MFACodeIn,
+    PasswordChangeIn,
+    PasswordResetConfirmIn,
+    PasswordResetRequestIn,
+    RecoveryIn,
+    RecoveryRegenIn,
+    RegisterIn,
+)
+from app.services.trials import trial_status
 from app.security import (
     create_token,
     generate_recovery_codes,
@@ -67,8 +83,11 @@ def _user_payload(user: User) -> dict:
         "onboarding_complete": user.onboarding_complete,
         "auto_apply_enabled": user.auto_apply_enabled,
         "review_queue_enabled": user.review_queue_enabled,
-        "role": user.role,
+        "role": staff_role(user),
         "must_change_password": user.must_change_password,
+        "disabled": user.disabled,
+        "has_avatar": bool(user.avatar_key),
+        "trial": trial_status(user),
         "proxy_inbox": f"{user.id}@{get_settings().proxy_domain}",
     }
 
@@ -116,6 +135,8 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
             audit(db, "login_failed", user.email, user.id, client_ip(request))
             db.commit()
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    if user.disabled:
+        raise HTTPException(status_code=403, detail="Account disabled")
     user.failed_logins = 0
     user.locked_until = None
     audit(db, "login_password_ok", user.email, user.id, client_ip(request))
@@ -245,3 +266,174 @@ def mfa_recovery(
     audit(db, "mfa_recovery", user.email, user.id)
     db.commit()
     return {"user": _user_payload(user), "next": "/tracker"}
+
+
+_RESET_HITS: dict[str, list[float]] = {}
+
+
+def _rate_limited(key: str, limit: int, window: int = 3600) -> bool:
+    now = time.time()
+    hits = [stamp for stamp in _RESET_HITS.get(key, []) if now - stamp < window]
+    if len(hits) >= limit:
+        _RESET_HITS[key] = hits
+        return True
+    hits.append(now)
+    _RESET_HITS[key] = hits
+    return False
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _consume_second_factor(db: Session, user: User, code: str) -> bool:
+    if user.mfa_enabled and user.mfa_secret_encrypted and verify_totp(decrypt_secret(user.mfa_secret_encrypted), code):
+        return True
+    rows = db.query(RecoveryCode).filter(RecoveryCode.user_id == user.id, RecoveryCode.used_at.is_(None)).all()
+    for row in rows:
+        if verify_recovery_code(code, row.code_hash):
+            row.used_at = datetime.now(timezone.utc)
+            return True
+    return False
+
+
+@router.get("/password-reset")
+def password_reset_status():
+    configured = bool(get_settings().smtp_host)
+    return {
+        "smtp_configured": configured,
+        "message": "" if configured else "Ask an administrator to reset your password.",
+    }
+
+
+@router.post("/password-reset")
+def password_reset_request(
+    payload: PasswordResetRequestIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    settings = get_settings()
+    generic = {
+        "ok": True,
+        "smtp_configured": bool(settings.smtp_host),
+        "message": (
+            "If an account exists for that address, a reset link was sent."
+            if settings.smtp_host
+            else "Ask an administrator to reset your password."
+        ),
+    }
+    ip = client_ip(request)
+    email = payload.email.lower()
+    if _rate_limited(f"ip:{ip}", 20) or _rate_limited(f"email:{email}", 5):
+        raise HTTPException(status_code=429, detail="Too many reset requests. Try again later.")
+    if not settings.smtp_host:
+        return generic
+    user = db.query(User).filter(User.email == email).one_or_none()
+    if user and not user.disabled and user.mfa_enabled:
+        now = datetime.now(timezone.utc)
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        ).update({"used_at": now})
+        raw = secrets.token_urlsafe(32)
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=_token_hash(raw),
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        db.commit()
+        link = f"{settings.public_url.rstrip('/')}/reset-password?token={raw}"
+        send_email(
+            user.email,
+            "RaptorScout password reset",
+            "Use this single-use link within 30 minutes, then enter your authenticator or recovery code:\n" + link,
+        )
+        audit(db, "password_reset_requested", user.email, user.id, ip)
+        db.commit()
+    return generic
+
+
+@router.post("/password-reset/confirm")
+def password_reset_confirm(
+    payload: PasswordResetConfirmIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    if _rate_limited(f"confirm:{client_ip(request)}", 20):
+        raise HTTPException(status_code=429, detail="Too many reset requests. Try again later.")
+    row = db.query(PasswordResetToken).filter(PasswordResetToken.token_hash == _token_hash(payload.token)).one_or_none()
+    now = datetime.now(timezone.utc)
+    expires = row.expires_at if row else None
+    if expires is not None and expires.tzinfo is None:
+        expires = expires.replace(tzinfo=timezone.utc)
+    if not row or row.used_at is not None or expires is None or expires < now:
+        raise HTTPException(status_code=400, detail="Reset link is invalid or expired")
+    user = db.get(User, row.user_id)
+    if not user or user.disabled or not user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="Reset link is invalid or expired")
+    if not _consume_second_factor(db, user, payload.code):
+        raise HTTPException(status_code=401, detail="Authenticator or recovery code required")
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    row.used_at = now
+    audit(db, "password_reset_completed", user.email, user.id, client_ip(request))
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/mfa/recovery-codes")
+def regenerate_recovery_codes(
+    payload: RecoveryRegenIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    if not user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is not enabled")
+    if not _consume_second_factor(db, user, payload.code):
+        raise HTTPException(status_code=401, detail="Authenticator or recovery code required")
+    db.query(RecoveryCode).filter(RecoveryCode.user_id == user.id).delete()
+    codes = generate_recovery_codes()
+    for code in codes:
+        db.add(RecoveryCode(user_id=user.id, code_hash=hash_recovery_code(code)))
+    audit(db, "recovery_codes_regenerated", user.email, user.id)
+    db.commit()
+    return {"recovery_codes": codes}
+
+
+@router.post("/avatar")
+async def upload_avatar(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+    file: UploadFile = File(...),
+):
+    data = await file.read(MAX_AVATAR_BYTES + 1)
+    try:
+        encoded = reencode_avatar(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Image processing is unavailable") from exc
+    key = f"users/{user.id}/avatar.jpg"
+    put_bytes(key, encoded, "image/jpeg")
+    user.avatar_key = key
+    audit(db, "avatar_updated", user.email, user.id)
+    db.commit()
+    return {"ok": True, "has_avatar": True}
+
+
+@router.get("/avatar")
+def get_avatar(user: User = Depends(get_current_user)):
+    if not user.avatar_key or not user.avatar_key.startswith(f"users/{user.id}/"):
+        raise HTTPException(status_code=404, detail="No profile picture")
+    data = get_bytes(user.avatar_key)
+    return Response(
+        content=data,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )

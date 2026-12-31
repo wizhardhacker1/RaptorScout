@@ -42,6 +42,9 @@ export function LoginForm() {
       <p className="mt-4 text-sm text-mute">
         New here? <Link href="/register" className="text-ink underline">Create an account</Link>
       </p>
+      <p className="mt-2 text-sm text-mute">
+        <Link href="/forgot-password" className="text-ink underline">Forgot password</Link>
+      </p>
     </>
   );
 }
