@@ -12,6 +12,7 @@ from app.audit import audit
 from app.db import get_db
 from app.deps import client_ip, get_current_user, require_csrf, require_mfa
 from app.models import AgentToken, SourceHealth, User, UserIntegration, WatchlistEntry
+from app.schemas import SourcePauseIn
 from app.services.integrations import public_view, save_integration
 from app.sources.http import PROVIDER_HOSTS, assert_allowed, fixtures_enabled
 
@@ -261,6 +262,67 @@ def revoke_token(
     audit(db, "agent_token_revoke", token_id, user.id, client_ip(request))
     db.commit()
     return {"revoked": True}
+
+
+@router.get("/sources/pauses")
+def source_pauses(user: User = Depends(get_current_user)):
+    prefs = user.preferences
+    return {
+        "paused_sources": (prefs.paused_sources if prefs else []) or [],
+        "auto_apply": bool(prefs.auto_apply) if prefs else False,
+    }
+
+
+@router.post("/sources/pauses")
+def set_source_pause(
+    payload: SourcePauseIn,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    prefs = user.preferences
+    if not prefs:
+        raise HTTPException(status_code=404, detail="Preferences not found")
+    paused = list(prefs.paused_sources or [])
+    if payload.paused and payload.source not in paused:
+        paused.append(payload.source)
+    if not payload.paused:
+        paused = [item for item in paused if item != payload.source]
+    prefs.paused_sources = paused
+    if payload.global_pause is not None:
+        prefs.auto_apply = not payload.global_pause
+        user.auto_apply_enabled = prefs.auto_apply
+    audit(db, "source_pause" if payload.paused else "source_resume", payload.source, user.id, client_ip(request))
+    db.commit()
+    return {"paused_sources": prefs.paused_sources, "auto_apply": prefs.auto_apply}
+
+
+@router.get("/sources/apply-log")
+def source_apply_log(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import Application, AuditLog
+
+    rows = (
+        db.query(AuditLog)
+        .filter(AuditLog.user_id == user.id, AuditLog.action.in_(["submission", "source_pause", "source_resume"]))
+        .order_by(AuditLog.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    apps = {app.id: app for app in db.query(Application).filter(Application.user_id == user.id).all()}
+    out = []
+    for row in rows:
+        app = apps.get(row.application_id) if row.application_id else None
+        out.append(
+            {
+                "action": row.action,
+                "detail": row.detail,
+                "source": app.job.source if app else row.detail,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "row_hash": row.row_hash,
+            }
+        )
+    return out
 
 
 @router.get("/sources/health")

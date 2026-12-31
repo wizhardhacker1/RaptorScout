@@ -13,7 +13,8 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - AES-256-GCM credential vault for portal passwords and user API keys, with versioned keys for rotation.
 - Master resume builder: headline, rich-text summary, experience, education, skills, metrics, and a behavioral Q&A bank.
 - Job preferences: target titles, remote/location rules, minimum salary, company blacklist, match threshold (default 85%), daily apply cap, and board tokens.
-- Adaptive onboarding interview, O*NET occupation search, and a minor-safe job filter.
+- Choice-based onboarding, optional resume upload that prefills a draft profile, O*NET occupation search, and a minor-safe job filter.
+- Password reset with recovery codes, staff roles, trials, profile pictures, and pay-after-hire Venmo or Zelle invoices.
 - Job discovery from a local fixture source plus Greenhouse, Lever, Ashby, Adzuna, USAJOBS, Jooble, Careerjet, Remotive, The Muse, and SmartRecruiters.
 - Per-user integrations, company watchlist, source health, credential vault status, a Send to RaptorScout bookmarklet, and a bring-your-own-agent API documented in `docs/agent-api.md`.
 - Hands-off auto-approve by default (threshold 85%, review floor 70%), with a review queue when the score, quality checks, or source require it. Settings also offer review-everything and never-auto-submit.
@@ -22,7 +23,8 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - Resume tailoring through an LLM provider abstraction. Development, tests, and CI use a deterministic mock and never call a paid API.
 - ATS PDFs rendered by headless Chromium (`page.pdf`) from the same HTML template. JavaScript is disabled and every network request except `data:` URLs is blocked.
 - Review queue: applications below the auto-approve threshold, failing a quality check, or coming from a manual source wait in **Action Required**. CAPTCHAs, unsupported forms, and blocked apply URLs also move the card to **Action Required**. There is no CAPTCHA solving or bot-detection evasion.
-- Live tracker with Kanban and table views for Queued, Applied, Action Required, Interview, and Rejected. Each card links to the stored PDF.
+- Live tracker with status history from Submitted through Viewed, Interview, Offer, Hired, Rejected, and Withdrawn. Outcome analytics cover score bands, daily volume, and interview or offer rates.
+- Per-source auto-apply pause and an apply log from the audit chain. Interview, offer, and rejection updates send an in-app notice, and email when SMTP is configured.
 - Interview-prep questions generated per application.
 - Notification center, optional SMTP email, optional Twilio-compatible SMS, signed outbound webhooks, and a daily digest.
 - Proxy inbox: HMAC-signed inbound webhook plus optional IMAP polling. Portal verification links are followed only for allowlisted domains. Interview and rejection mail updates the tracker.
@@ -38,7 +40,13 @@ Demo data uses fake names and `example.com` addresses. No secrets, tokens, or MF
 
 ![Tracker kanban](docs/screenshots/tracker.png)
 
-![Onboarding interview](docs/screenshots/onboarding.png)
+![Onboarding profile](docs/screenshots/onboarding.png)
+
+![Admin users](docs/screenshots/admin-users.png)
+
+![Billing invoice](docs/screenshots/billing-invoice.png)
+
+![Outcome analytics](docs/screenshots/analytics.png)
 
 ![Resume builder](docs/screenshots/resume.png)
 
@@ -154,7 +162,7 @@ docker compose up -d
 
 `--public` reads the VM external IP from the Google metadata server and falls back to a public IP lookup. The site host becomes `<ip>.sslip.io` unless you pass `--domain example.com`. Point that domain's A record at the VM before starting Caddy. Public mode requests a Let's Encrypt certificate, sets `PUBLIC_URL`, `MINIO_PUBLIC_ENDPOINT`, and `PROXY_DOMAIN` from the host, disables the fixture job source, and sets `LLM_FORCE_MOCK=0`. If no server or user LLM key is configured, the app uses the mock provider and admins see an **AI not configured** banner.
 
-Open `https://<ip>.sslip.io` or your domain, register with the admin email, complete MFA, then finish onboarding.
+Open `https://<ip>.sslip.io` or your domain, register with the admin email, complete MFA, then finish onboarding. SMTP is optional; without it, password reset asks the user to contact an administrator. After deploy, an admin can set the success fee on Billing admin. Billing stays off until that fee is saved.
 
 If you lose the admin password or authenticator:
 

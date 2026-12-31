@@ -17,11 +17,14 @@ type AppRow = {
 
 const COLUMNS = [
   { id: "queued", label: "Queued" },
-  { id: "applied", label: "Applied" },
+  { id: "applied", label: "Submitted" },
+  { id: "viewed", label: "Viewed" },
   { id: "action_required", label: "Action Required" },
   { id: "interview", label: "Interview" },
+  { id: "offer", label: "Offer" },
   { id: "hired", label: "Hired" },
   { id: "rejected", label: "Rejected" },
+  { id: "withdrawn", label: "Withdrawn" },
 ];
 
 export default function TrackerPage() {
@@ -97,7 +100,7 @@ export default function TrackerPage() {
           </button>
         </div>
       </div>
-      <div className="mt-8 grid grid-cols-6 gap-4">
+      <div className="mt-8 grid grid-cols-4 gap-4">
         {COLUMNS.map((col) => (
           <div key={col.id} className="panel p-4">
             <div className="font-display text-4xl">{counts[col.id] || 0}</div>
@@ -107,7 +110,7 @@ export default function TrackerPage() {
       </div>
       {error && <p className="mt-4">{error}</p>}
       {view === "kanban" ? (
-        <div className="mt-8 grid grid-cols-6 gap-4 items-start">
+        <div className="mt-8 grid grid-cols-4 gap-4 items-start">
           {COLUMNS.map((col) => (
             <div key={col.id} className="space-y-3">
               {apps
@@ -129,10 +132,29 @@ export default function TrackerPage() {
                         Approve submit
                       </button>
                     )}
-                    {(app.status === "applied" || app.status === "interview") && (
-                      <button onClick={() => markHired(app.id)} className="mt-3 block text-sm underline">
-                        Offer accepted / Hired
-                      </button>
+                    {["applied", "viewed", "interview", "offer"].includes(app.status) && (
+                      <select
+                        className="mt-3 block text-sm"
+                        defaultValue=""
+                        onChange={async (e) => {
+                          const status = e.target.value;
+                          if (!status) return;
+                          if (status === "hired") {
+                            await markHired(app.id);
+                            return;
+                          }
+                          await api(`/api/applications/${app.id}/status`, { method: "POST", body: JSON.stringify({ status }) });
+                          await load();
+                        }}
+                      >
+                        <option value="">Update status</option>
+                        <option value="viewed">Viewed</option>
+                        <option value="interview">Interview</option>
+                        <option value="offer">Offer</option>
+                        <option value="hired">Hired</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="withdrawn">Withdrawn</option>
+                      </select>
                     )}
                     {app.interview_prep?.questions && (
                       <ul className="mt-3 text-xs text-mute list-disc pl-4">
