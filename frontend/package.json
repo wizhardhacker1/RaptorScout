@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:csp": "node scripts/check-csp.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

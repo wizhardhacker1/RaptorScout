@@ -13,6 +13,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:16.12-alpine@sha256:97ff59a4e30e08d1c11bdcd9455e7832368c0572b576c9092cde2df4ae5552a3
+        env:
+          POSTGRES_USER: raptorscout
+          POSTGRES_PASSWORD: raptorscout
+          POSTGRES_DB: raptorscout
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U raptorscout"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -31,6 +45,7 @@ jobs:
           ENCRYPTION_KEY_V1: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           LLM_FORCE_MOCK: "1"
           CI: "1"
+          AUDIT_TEST_DATABASE_URL: postgresql+psycopg://raptorscout:raptorscout@localhost:5432/raptorscout
         run: |
           sudo apt-get update
           sudo apt-get install -y libpango-1.0-0 libpangocairo-1.0-0 libgdk-pixbuf-2.0-0 fonts-liberation
@@ -44,6 +59,9 @@ jobs:
           npm run typecheck
           npm run lint
           npm run build
+          npm start -- --port 3000 &
+          for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/login | grep -qE '200|500' && break; sleep 1; done
+          node scripts/check-csp.mjs http://127.0.0.1:3000
 
   scans:
     runs-on: ubuntu-latest
@@ -106,6 +124,19 @@ jobs:
           docker compose pull minio
           docker builder prune -af
           df -h /
+      - name: Caddy CSP header
+        run: |
+          docker compose up -d
+          for i in $(seq 1 40); do curl -skf https://localhost/login >/dev/null && break; sleep 3; done
+          headers="$(curl -skD - -o /dev/null https://localhost/login)"
+          echo "$headers"
+          count="$(printf '%s\n' "$headers" | grep -ci '^content-security-policy:' || true)"
+          test "$count" = "1"
+          csp="$(printf '%s\n' "$headers" | grep -i '^content-security-policy:')"
+          printf '%s\n' "$csp" | grep -q "nonce-"
+          script_src="$(printf '%s\n' "$csp" | tr ';' '\n' | grep -i 'script-src')"
+          printf '%s\n' "$script_src" | grep -vq "unsafe-inline"
+          docker compose down
       - name: trivy images
         run: |
           curl -fsSL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz

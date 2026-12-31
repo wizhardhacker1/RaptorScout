@@ -75,7 +75,9 @@ class Settings(BaseSettings):
     fixture_jobs_path: str = "/fixtures/jobs.json"
     discovery_interval_minutes: int = 30
     default_match_threshold: int = 85
+    default_review_floor: int = 70
     default_daily_apply_cap: int = 10
+    default_auto_approve: bool = True
     per_domain_rate_limit_per_minute: int = 6
 
     cors_origins: str = ""
