@@ -20,6 +20,8 @@ htmlcov/
 # Node
 node_modules/
 frontend/.next/
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo
 frontend/out/
 frontend/coverage/
 npm-debug.log*
