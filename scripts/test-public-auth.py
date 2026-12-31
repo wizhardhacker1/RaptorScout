@@ -80,6 +80,55 @@ def main() -> int:
         page.wait_for_url("**/onboarding", timeout=15000)
         assert_alive(page, "onboarding")
 
+        page.get_by_role("link", name="Integrations", exact=True).click()
+        page.wait_for_url("**/integrations", timeout=15000)
+        if "/integrations" not in page.url:
+            fail("integrations bounced back to onboarding")
+        page.get_by_role("link", name="Preferences", exact=True).click()
+        page.wait_for_url("**/preferences", timeout=15000)
+        page.goto(f"{BASE}/system", wait_until="networkidle")
+        if "/system" not in page.url:
+            fail("system bounced back to onboarding")
+        page.goto(f"{BASE}/onboarding", wait_until="networkidle")
+
+        answers = {
+            "life_stage": "experienced",
+            "location": "Austin",
+            "work_authorization": "yes",
+            "roles": "Engineer at Acme, 2020 to 2024",
+            "skills": "python, sql",
+        }
+        for _ in range(8):
+            if page.locator("text=Career targeting").count():
+                break
+            prompt = page.locator("form.panel p").inner_text()
+            answer = "experienced"
+            if "Where do you want to work" in prompt:
+                answer = answers["location"]
+            elif "authorized to work" in prompt:
+                answer = answers["work_authorization"]
+            elif "List roles" in prompt:
+                answer = answers["roles"]
+            elif "List skills" in prompt:
+                answer = answers["skills"]
+            page.fill("textarea", answer)
+            page.click("text=Save answer")
+            page.wait_for_timeout(400)
+        page.wait_for_selector("text=Career targeting", timeout=15000)
+        page.click("text=Save targets")
+        page.wait_for_selector("text=Finish and discover jobs", timeout=15000)
+        page.click("text=Finish and discover jobs")
+        page.wait_for_url("**/tracker", timeout=20000)
+        assert_alive(page, "tracker after onboarding")
+        page.get_by_role("link", name="Integrations", exact=True).click()
+        page.wait_for_url("**/integrations", timeout=15000)
+        if "/integrations" not in page.url:
+            fail("integrations bounced after onboarding")
+        page.get_by_role("link", name="Applications", exact=True).click()
+        page.wait_for_url("**/tracker", timeout=15000)
+        if "/tracker" not in page.url:
+            fail("tracker bounced after onboarding")
+
         page.goto(f"{BASE}/login", wait_until="networkidle")
         # A fresh login needs the session cleared.
         context.clear_cookies()
@@ -91,8 +140,12 @@ def main() -> int:
         assert_alive(page, "mfa verify page")
         page.fill('input[name="code"]', pyotp.TOTP(secret).now())
         page.click("button.auth-submit")
-        page.wait_for_url("**/onboarding", timeout=15000)
-        assert_alive(page, "login after MFA")
+        page.wait_for_url("**/tracker", timeout=15000)
+        assert_alive(page, "login after onboarding")
+        page.get_by_role("link", name="Integrations", exact=True).click()
+        page.wait_for_url("**/integrations", timeout=15000)
+        if "/integrations" not in page.url:
+            fail("integrations bounced after login")
 
         browser.close()
 

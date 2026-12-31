@@ -41,10 +41,14 @@ export default function OnboardingPage() {
     setAnswer("");
     setQuestion(data.question);
     if (data.complete) {
-      const built = await api<Record<string, unknown>>("/api/onboarding/interview/build", { method: "POST" });
-      setResume(built);
-      const suggested = await api<{ suggestions: { title: string; reason: string; job_types: string[] }[] }>("/api/onboarding/suggestions");
-      setSuggestions(suggested.suggestions);
+      try {
+        const built = await api<Record<string, unknown>>("/api/onboarding/interview/build", { method: "POST" });
+        setResume(built);
+        const suggested = await api<{ suggestions: { title: string; reason: string; job_types: string[] }[] }>("/api/onboarding/suggestions");
+        setSuggestions(suggested.suggestions);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Resume draft could not be built. You can still finish onboarding.");
+      }
       setStep(2);
     }
   }
@@ -89,7 +93,11 @@ export default function OnboardingPage() {
       }),
     });
     await api("/api/onboarding/complete", { method: "POST" });
-    await api("/api/jobs/discover", { method: "POST" });
+    try {
+      await api("/api/jobs/discover", { method: "POST" });
+    } catch {
+      // Discovery can wait. Completion is already saved, so the tracker stays reachable.
+    }
     router.push("/tracker");
   }
 
