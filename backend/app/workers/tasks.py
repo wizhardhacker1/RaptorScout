@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import email
+import imaplib
+from datetime import datetime, timezone
+
+from app.db import SessionLocal
+from app.models import Application, InboxMessage, JobPreference, Resume, User
+from app.services.inbox import classify_email, extract_verification_links
+from app.services.notify import notify_user, send_email
+from app.services.pipeline import discover_for_user, process_queued_applies
+from app.workers.celery_app import celery_app
+from app.config import get_settings
+
+
+def _db():
+    return SessionLocal()
+
+
+@celery_app.task(name="app.workers.tasks.discover_user")
+def discover_user(user_id: str) -> int:
+    db = _db()
+    try:
+        user = db.get(User, user_id)
+        if not user:
+            return 0
+        return discover_for_user(db, user)
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.discover_all_users")
+def discover_all_users() -> int:
+    db = _db()
+    try:
+        total = 0
+        users = db.query(User).join(Resume, Resume.user_id == User.id).all()
+        for user in users:
+            total += discover_for_user(db, user)
+        return total
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.process_applies")
+def process_applies() -> int:
+    db = _db()
+    try:
+        return process_queued_applies(db)
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.handle_inbox_message")
+def handle_inbox_message(message_id: str) -> str:
+    db = _db()
+    try:
+        msg = db.get(InboxMessage, message_id)
+        if not msg:
+            return "missing"
+        settings = get_settings()
+        msg.classification = classify_email(msg.subject, msg.body)
+        user = None
+        if msg.user_id:
+            user = db.get(User, msg.user_id)
+        elif msg.recipient:
+            local = msg.recipient.split("@")[0]
+            user = db.get(User, local)
+            if user:
+                msg.user_id = user.id
+        if user and msg.classification == "verification":
+            links = extract_verification_links(msg.body, settings.allowlisted_portal_domains)
+            if links:
+                notify_user(db, user, "Portal verification received", f"Allowlisted verification link captured ({len(links)}).")
+            else:
+                notify_user(db, user, "Verification email ignored", "No allowlisted portal links found.")
+        if user and msg.classification in {"interview", "rejection"}:
+            apps = (
+                db.query(Application)
+                .filter(Application.user_id == user.id, Application.status.in_(["applied", "action_required", "interview"]))
+                .all()
+            )
+            target_status = "interview" if msg.classification == "interview" else "rejected"
+            for app in apps:
+                job = app.job
+                hay = f"{msg.subject} {msg.body}".lower()
+                if job.company.lower() in hay or job.title.lower() in hay:
+                    app.status = target_status
+                    notify_user(db, user, f"Tracker updated: {target_status}", f"{job.title} at {job.company}")
+                    break
+        msg.processed = True
+        db.commit()
+        return msg.classification
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.poll_imap")
+def poll_imap() -> int:
+    settings = get_settings()
+    if not settings.imap_host:
+        return 0
+    db = _db()
+    count = 0
+    try:
+        client = imaplib.IMAP4_SSL(settings.imap_host, settings.imap_port) if settings.imap_ssl else imaplib.IMAP4(
+            settings.imap_host, settings.imap_port
+        )
+        client.login(settings.imap_user, settings.imap_password)
+        client.select("INBOX")
+        _, data = client.search(None, "UNSEEN")
+        for num in (data[0] or b"").split():
+            _, msg_data = client.fetch(num, "(RFC822)")
+            raw = msg_data[0][1]
+            parsed = email.message_from_bytes(raw)
+            body = ""
+            if parsed.is_multipart():
+                for part in parsed.walk():
+                    if part.get_content_type() == "text/plain":
+                        body = part.get_payload(decode=True).decode(errors="replace")
+                        break
+            else:
+                payload = parsed.get_payload(decode=True)
+                body = payload.decode(errors="replace") if payload else str(parsed.get_payload())
+            rec = InboxMessage(
+                recipient=parsed.get("To") or "",
+                sender=parsed.get("From") or "",
+                subject=parsed.get("Subject") or "",
+                body=body,
+            )
+            db.add(rec)
+            db.flush()
+            handle_inbox_message(rec.id)
+            count += 1
+        client.logout()
+        db.commit()
+        return count
+    except Exception:
+        db.rollback()
+        return count
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.send_daily_digests")
+def send_daily_digests() -> int:
+    db = _db()
+    sent = 0
+    try:
+        users = db.query(User).all()
+        for user in users:
+            apps = db.query(Application).filter(Application.user_id == user.id).all()
+            counts = {}
+            for app in apps:
+                counts[app.status] = counts.get(app.status, 0) + 1
+            body = "Daily RaptorScout digest\n" + "\n".join(f"{k}: {v}" for k, v in sorted(counts.items()))
+            notify_user(db, user, "Daily digest", body, kind="digest")
+            send_email(user.email, "RaptorScout daily digest", body)
+            sent += 1
+        db.commit()
+        return sent
+    finally:
+        db.close()

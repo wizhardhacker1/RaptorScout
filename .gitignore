@@ -1,0 +1,37 @@
+# Secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+backend/tests/.object-store/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Node
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+npm-debug.log*
+
+# Docker / local data
+data/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Scan artifacts
+.trivy/
+.semgrep/
