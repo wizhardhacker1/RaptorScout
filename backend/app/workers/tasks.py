@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import email
 import imaplib
 from datetime import datetime, timezone
@@ -15,6 +16,13 @@ from app.config import get_settings
 
 def _db():
     return SessionLocal()
+
+
+@celery_app.task(name="app.workers.tasks.render_html_pdf_b64")
+def render_html_pdf_b64(html: str) -> str:
+    from app.services.pdf_chromium import render_pdf_chromium
+
+    return base64.b64encode(render_pdf_chromium(html)).decode("ascii")
 
 
 @celery_app.task(name="app.workers.tasks.discover_user")

@@ -14,6 +14,8 @@ const NAV = [
   { href: "/onboarding", label: "Onboarding" },
 ];
 
+const ADMIN_NAV = { href: "/system", label: "System" };
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -36,7 +38,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <aside className="w-60 shrink-0 border-r border-raised bg-surface/80 backdrop-blur-sm px-5 py-8 flex flex-col gap-8">
         <Logo />
         <nav className="flex flex-col gap-1">
-          {NAV.map((item) => {
+          {[...NAV, ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
             const active = pathname === item.href;
             return (
               <Link

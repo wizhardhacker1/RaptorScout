@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import base64
+import os
 from html import escape
 from typing import Any
 
-from weasyprint import HTML
-
+from app.config import get_settings
 from app.sanitize import sanitize_html, sanitize_text
 
 
@@ -91,6 +92,28 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
 """
 
 
+def _playwright_available() -> bool:
+    try:
+        import playwright  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
+
+
+def html_to_pdf(html: str) -> bytes:
+    """Render HTML to PDF with Chromium. API processes delegate to the worker."""
+    settings = get_settings()
+    local = settings.testing or os.getenv("PDF_RENDER_LOCAL") == "1"
+    if local and _playwright_available():
+        from app.services.pdf_chromium import render_pdf_chromium
+
+        return render_pdf_chromium(html)
+    from app.workers.tasks import render_html_pdf_b64
+
+    encoded = render_html_pdf_b64.apply_async(args=[html]).get(timeout=90)
+    return base64.b64decode(encoded)
+
+
 def generate_resume_pdf(resume: dict[str, Any], job: dict[str, Any] | None = None) -> bytes:
-    html = render_resume_html(resume, job)
-    return HTML(string=html).write_pdf()
+    return html_to_pdf(render_resume_html(resume, job))

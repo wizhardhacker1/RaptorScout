@@ -67,6 +67,19 @@ def test_pdf_generation():
     assert len(pdf) > 500
 
 
+def test_pdf_html_has_no_weasyprint_and_blocks_remote_assets():
+    from app.services.pdf import render_resume_html
+    from app.services.pdf_chromium import _allow_request
+
+    html = render_resume_html({**RESUME, "summary_html": "<p>Safe</p><img src='https://evil.example/x.png'>"}, JOB)
+    assert "weasyprint" not in html.lower()
+    assert _allow_request("data:image/png;base64,aaa")
+    assert not _allow_request("https://evil.example/x.png")
+    assert not _allow_request("http://127.0.0.1/")
+    pdf = generate_resume_pdf({**RESUME, "summary_html": "<p>Safe</p><img src='https://evil.example/x.png'>"}, JOB)
+    assert pdf.startswith(b"%PDF")
+
+
 def test_inbox_classification_and_allowlist():
     assert classify_email("Interview availability", "Can we schedule a call?") == "interview"
     assert classify_email("Update", "Unfortunately we are not moving forward") == "rejection"

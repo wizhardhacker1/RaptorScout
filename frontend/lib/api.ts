@@ -6,6 +6,7 @@ export type User = {
   onboarding_complete: boolean;
   auto_apply_enabled: boolean;
   review_queue_enabled: boolean;
+  role: string;
   proxy_inbox: string;
 };
 

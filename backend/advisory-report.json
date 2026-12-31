@@ -1,0 +1,7 @@
+{
+  "generated_at": null,
+  "source": "not-generated",
+  "pip_audit": {"status": "unknown", "findings": []},
+  "npm_audit": {"status": "unknown", "findings": []},
+  "osv": {"status": "unknown", "findings": []}
+}

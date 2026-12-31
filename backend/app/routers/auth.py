@@ -67,6 +67,7 @@ def _user_payload(user: User) -> dict:
         "onboarding_complete": user.onboarding_complete,
         "auto_apply_enabled": user.auto_apply_enabled,
         "review_queue_enabled": user.review_queue_enabled,
+        "role": user.role,
         "proxy_inbox": f"{user.id}@{get_settings().proxy_domain}",
     }
 
@@ -81,7 +82,9 @@ def csrf(response: Response):
 def register(payload: RegisterIn, request: Request, response: Response, db: Session = Depends(get_db), _: None = Depends(require_csrf)):
     if db.query(User).filter(User.email == payload.email.lower()).one_or_none():
         raise HTTPException(status_code=409, detail="Email already registered")
-    user = User(email=payload.email.lower(), password_hash=hash_password(payload.password), full_name=payload.full_name)
+    email = payload.email.lower()
+    role = "admin" if email in get_settings().admin_email_set else "user"
+    user = User(email=email, password_hash=hash_password(payload.password), full_name=payload.full_name, role=role)
     db.add(user)
     db.flush()
     db.add(Resume(user_id=user.id, email=user.email))

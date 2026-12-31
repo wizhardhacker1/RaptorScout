@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.db import Base, engine
-from app.routers import analytics, applications, auth, credentials, health, inbox, jobs, notifications, preferences, resume
+from app.routers import admin, analytics, applications, auth, credentials, health, inbox, jobs, notifications, preferences, resume
 from app.services.storage import ensure_bucket
 
 
@@ -41,3 +41,4 @@ app.include_router(credentials.router, prefix="/api")
 app.include_router(inbox.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")

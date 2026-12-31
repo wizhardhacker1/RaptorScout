@@ -80,5 +80,12 @@ def require_mfa(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def require_admin(user: User = Depends(require_mfa)) -> User:
+    settings = get_settings()
+    if user.role != "admin" and user.email.lower() not in settings.admin_email_set:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required")
+    return user
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
