@@ -62,7 +62,10 @@ def main() -> int:
         page.fill('input[name="password"]', PASSWORD)
         page.click("button.auth-submit")
         page.wait_for_url("**/mfa/setup", timeout=15000)
-        page.wait_for_selector("text=Secret:", timeout=15000)
+        try:
+            page.wait_for_selector("text=Secret:", timeout=15000)
+        except Exception as exc:
+            fail(f"MFA setup did not show a secret: {page.inner_text('body')[:500]} ({exc})")
         assert_alive(page, "mfa setup")
         secret_line = page.locator("text=Secret:").inner_text()
         secret = secret_line.split("Secret:", 1)[1].strip()
