@@ -14,7 +14,7 @@ from app.crypto import encrypt_secret, decrypt_secret
 from app.db import get_db
 from app.deps import client_ip, get_current_user, get_mfa_pending_user, require_csrf
 from app.models import JobPreference, RecoveryCode, Resume, User
-from app.schemas import LoginIn, MFACodeIn, RecoveryIn, RegisterIn
+from app.schemas import LoginIn, MFACodeIn, PasswordChangeIn, RecoveryIn, RegisterIn
 from app.security import (
     create_token,
     generate_recovery_codes,
@@ -68,6 +68,7 @@ def _user_payload(user: User) -> dict:
         "auto_apply_enabled": user.auto_apply_enabled,
         "review_queue_enabled": user.review_queue_enabled,
         "role": user.role,
+        "must_change_password": user.must_change_password,
         "proxy_inbox": f"{user.id}@{get_settings().proxy_domain}",
     }
 
@@ -119,6 +120,9 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     user.locked_until = None
     audit(db, "login_password_ok", user.email, user.id, client_ip(request))
     db.commit()
+    if user.must_change_password:
+        _issue_session(response, user)
+        return {"mfa_required": False, "user": _user_payload(user), "next": "/change-password"}
     if user.mfa_enabled:
         pending = create_token({"sub": user.id, "typ": "mfa_pending"}, settings.mfa_pending_minutes)
         _set_cookie(response, "rs_mfa", pending, httponly=True, max_age=settings.mfa_pending_minutes * 60)
@@ -126,6 +130,25 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
         return {"mfa_required": True, "next": "/mfa/verify"}
     _issue_session(response, user)
     return {"mfa_required": False, "user": _user_payload(user), "next": "/mfa/setup"}
+
+
+@router.post("/password")
+def change_password(
+    payload: PasswordChangeIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=400, detail="Choose a new password")
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    audit(db, "password_changed", user.email, user.id)
+    db.commit()
+    nxt = "/mfa/setup" if not user.mfa_enabled else ("/onboarding" if not user.onboarding_complete else "/tracker")
+    return {"ok": True, "next": nxt}
 
 
 @router.post("/logout")

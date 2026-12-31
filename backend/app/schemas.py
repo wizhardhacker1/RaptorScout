@@ -14,6 +14,11 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PasswordChangeIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=12, max_length=128)
+
+
 class MFACodeIn(BaseModel):
     code: str = Field(min_length=6, max_length=16)
 

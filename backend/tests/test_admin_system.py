@@ -34,4 +34,7 @@ def test_system_requires_admin_mfa(client, monkeypatch):
     assert "commit" in body
     assert "update_command" in body
     assert "docker.sock" not in body["update_command"]
+    ai = client.get("/api/admin/ai-status")
+    assert ai.status_code == 200, ai.text
+    assert ai.json()["banner"] == "AI not configured"
     get_settings.cache_clear()

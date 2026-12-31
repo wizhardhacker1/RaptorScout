@@ -63,6 +63,26 @@ jobs:
           for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/login | grep -qE '200|500' && break; sleep 1; done
           node scripts/check-csp.mjs http://127.0.0.1:3000
 
+  setup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shellcheck and setup modes
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck scripts/setup.sh
+          chmod +x scripts/setup.sh scripts/test-setup.sh
+          ./scripts/test-setup.sh
+      - name: Validate Caddy config
+        run: |
+          cp .env.example .env
+          docker compose build caddy
+          docker compose run --rm --no-deps -e PUBLIC_HOST=localhost -e CADDY_TLS=internal -e CADDY_HSTS='max-age=300' -e CADDY_ACME_EMAIL=admin@localhost caddy caddy validate --config /etc/caddy/Caddyfile
+          docker compose run --rm --no-deps -e PUBLIC_HOST=203.0.113.10.sslip.io -e CADDY_TLS=admin@example.com -e CADDY_HSTS='max-age=31536000; includeSubDomains; preload' -e CADDY_ACME_EMAIL=admin@example.com caddy caddy validate --config /etc/caddy/Caddyfile
+
   scans:
     runs-on: ubuntu-latest
     permissions:

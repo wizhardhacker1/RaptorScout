@@ -106,9 +106,9 @@ docker compose up -d
 docker compose ps
 ```
 
-`scripts/setup.sh` writes `.env` from generated secrets and refuses to overwrite an existing file. `.env.example` lists every variable: database, JWT secret, AES keys, LLM, SMTP, proxy domain, MinIO, Twilio, IMAP, and admin emails.
+`scripts/setup.sh` writes `.env` from generated secrets. A later run updates only host-related keys and leaves existing secrets unchanged. `.env.example` lists every variable: database, JWT secret, AES keys, LLM, SMTP, proxy domain, MinIO, Twilio, IMAP, and admin emails.
 
-Open https://localhost. Caddy uses its internal CA, so the browser will warn until that CA is trusted. Postgres, Redis, MinIO, the API, worker, beat, and frontend stay on the internal bridge network.
+Open https://localhost. Caddy uses its internal CA, so the browser will warn until that CA is trusted. Local HSTS uses a short max-age and does not send `preload`. Postgres, Redis, MinIO, the API, worker, beat, and frontend stay on the internal bridge network.
 
 Default discovery uses `fixtures/jobs.json` when `ENABLE_FIXTURE_SOURCE=true`. Add Greenhouse, Lever, or Ashby board tokens in preferences to query those public APIs. Auto-apply uses Playwright only for Greenhouse, Lever, and Ashby application forms.
 
@@ -121,21 +121,58 @@ python3 -m pip install pyotp
 
 The smoke script registers, completes MFA, logs in with TOTP, saves a resume and preferences, triggers fixture discovery, and downloads the tailored PDF.
 
+## Deploy on Google Cloud
+
+Use an `e2-standard-2` VM or larger with a 30 GB disk and Debian. Allow inbound TCP 80 and 443 on the VM firewall. Ports 80 and 443 must be free on the guest.
+
+Install Docker on Debian:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl git openssl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+sudo usermod -aG docker "$USER"
+```
+
+Log out and back in so the Docker group applies.
+
+The repository is private. Clone it with GitHub CLI, or with a fine-grained read-only personal access token or a deploy key. Do not put that token in `.env`.
+
+```bash
+gh auth login
+gh repo clone wizhardhacker1/RaptorScout
+cd RaptorScout
+./scripts/setup.sh --public --admin-email you@example.com
+docker compose build
+docker compose up -d
+```
+
+`--public` reads the VM external IP from the Google metadata server and falls back to a public IP lookup. The site host becomes `<ip>.sslip.io` unless you pass `--domain example.com`. Point that domain's A record at the VM before starting Caddy. Public mode requests a Let's Encrypt certificate, sets `PUBLIC_URL`, `MINIO_PUBLIC_ENDPOINT`, and `PROXY_DOMAIN` from the host, disables the fixture job source, and sets `LLM_FORCE_MOCK=0`. If no server or user LLM key is configured, the app uses the mock provider and admins see an **AI not configured** banner.
+
+Open `https://<ip>.sslip.io` or your domain, register with the admin email, complete MFA, then finish onboarding.
+
+If you lose the admin password or authenticator:
+
+```bash
+./scripts/setup.sh --reset-admin --admin-email you@example.com
+```
+
+The command prints a one-time temporary password in the terminal only. The next login must set a new password.
+
 ## Update
 
 The System page shows this command. The service does not mount the Docker socket and does not run updates itself.
 
 ```bash
-git pull && ./scripts/setup.sh && docker compose build && docker compose up -d
+./scripts/setup.sh --update
 ```
 
-If `.env` already exists, `scripts/setup.sh` exits without changing it. In that case run:
-
-```bash
-git pull && docker compose build && docker compose up -d
-```
-
-Set `ADMIN_EMAILS` to a comma-separated list of admin addresses, then rebuild or restart the backend so the System page is available after MFA.
+`--update` runs `git pull`, rebuilds images, and runs `docker compose up -d`. An existing `.env` keeps its secrets. Set `ADMIN_EMAILS` to a comma-separated list of admin addresses, then restart the backend so the System page is available after MFA.
 
 ## Security notes
 
@@ -156,7 +193,7 @@ Set `ADMIN_EMAILS` to a comma-separated list of admin addresses, then rebuild or
 - SMTP, Twilio-compatible SMS, and IMAP are implemented and stay inactive until those credentials are configured. They were not exercised against live providers.
 - Auto-apply stops at CAPTCHAs and unsupported form steps and asks the user to finish the application.
 - The GitHub release lookup on the System page calls only `api.github.com`. If that host resolves to a private or metadata address, the page shows the SSRF error and the rest of the status payload still loads.
-- Caddy's local certificate is issued by its internal CA.
+- Caddy's local certificate is issued by its internal CA. Public installs use Let's Encrypt and send HSTS with `preload`.
 
 ## Tests
 

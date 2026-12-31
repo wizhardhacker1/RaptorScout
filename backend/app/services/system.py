@@ -85,6 +85,6 @@ def system_status() -> dict[str, Any]:
         "commit": settings.git_commit,
         "github": latest_github_ref(),
         "advisories": _read_advisory_report(),
-        "update_command": "git pull && ./scripts/setup.sh && docker compose build && docker compose up -d",
+        "update_command": "./scripts/setup.sh --update",
         "notes": "Read-only status. This service does not mount the Docker socket or execute updates.",
     }
