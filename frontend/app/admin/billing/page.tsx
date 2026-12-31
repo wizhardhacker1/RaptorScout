@@ -1,0 +1,147 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import { Shell } from "@/components/Shell";
+import { api } from "@/lib/api";
+
+type Settings = {
+  enabled: boolean;
+  fee_type: string;
+  fee_flat_cents: number | null;
+  fee_percent: number | null;
+  grace_days: number;
+  installment_count: number | null;
+  venmo_handle: string;
+  zelle_destination: string;
+  summary: string;
+  future_note: string;
+  staff_role: string;
+};
+
+type Invoice = {
+  id: string;
+  email: string;
+  status: string;
+  amount_due_cents: number;
+  due_at: string | null;
+  payment_reference: string;
+};
+
+export default function AdminBillingPage() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [status, setStatus] = useState("");
+  const [query, setQuery] = useState("");
+  const [note, setNote] = useState("");
+
+  async function loadInvoices(nextStatus = status, nextQuery = query) {
+    const data = await api<{ invoices: Invoice[]; staff_role: string }>(
+      `/api/admin/billing/invoices?status=${encodeURIComponent(nextStatus)}&q=${encodeURIComponent(nextQuery)}`,
+    );
+    setInvoices(data.invoices);
+  }
+
+  useEffect(() => {
+    api<Settings>("/api/admin/billing/settings")
+      .then(setSettings)
+      .catch((err) => setNote(err instanceof Error ? err.message : "Unable to load billing"));
+    api<{ invoices: Invoice[] }>("/api/admin/billing/invoices?status=&q=")
+      .then((data) => setInvoices(data.invoices))
+      .catch((err) => setNote(err instanceof Error ? err.message : "Unable to load invoices"));
+  }, []);
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const feeType = String(form.get("fee_type") || "flat");
+    await api("/api/admin/billing/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        fee_type: feeType,
+        fee_flat_cents: feeType === "flat" ? Math.round(Number(form.get("fee_flat") || 0) * 100) : null,
+        fee_percent: feeType === "percent" ? Number(form.get("fee_percent") || 0) : null,
+        grace_days: Number(form.get("grace_days") || 30),
+        installment_count: Number(form.get("installment_count") || 0) || null,
+        venmo_handle: String(form.get("venmo_handle") || ""),
+        zelle_destination: String(form.get("zelle_destination") || ""),
+      }),
+    });
+    setSettings(await api<Settings>("/api/admin/billing/settings"));
+    setNote("Billing settings saved.");
+  }
+
+  async function act(path: string, body: object = {}) {
+    await api(path, { method: "POST", body: JSON.stringify(body) });
+    await loadInvoices();
+  }
+
+  return (
+    <Shell>
+      <h1 className="font-display text-4xl">Billing</h1>
+      {settings && <p className="mt-3 text-sm text-mute">{settings.summary}</p>}
+      {settings?.future_note && <p className="mt-2 text-sm text-mute">{settings.future_note}</p>}
+      {settings?.staff_role === "admin" && (
+        <form onSubmit={save} className="panel mt-6 p-4 grid grid-cols-2 gap-3">
+          <select name="fee_type" defaultValue={settings.fee_type || "flat"} className="px-3 py-2">
+            <option value="flat">Flat fee</option>
+            <option value="percent">Percent of first-month salary</option>
+          </select>
+          <input name="fee_flat" type="number" step="0.01" placeholder="Flat fee dollars" defaultValue={settings.fee_flat_cents ? settings.fee_flat_cents / 100 : ""} className="px-3 py-2" />
+          <input name="fee_percent" type="number" placeholder="Percent" defaultValue={settings.fee_percent || ""} className="px-3 py-2" />
+          <input name="grace_days" type="number" defaultValue={settings.grace_days || 30} className="px-3 py-2" />
+          <input name="installment_count" type="number" placeholder="Optional installments" defaultValue={settings.installment_count || ""} className="px-3 py-2" />
+          <input name="venmo_handle" placeholder="Venmo handle" defaultValue={settings.venmo_handle} className="px-3 py-2" />
+          <input name="zelle_destination" placeholder="Zelle email or phone" defaultValue={settings.zelle_destination} className="px-3 py-2 col-span-2" />
+          <button className="col-span-2 rounded-full bg-ink text-bg py-2">Save billing settings</button>
+        </form>
+      )}
+      <form
+        className="mt-6 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          loadInvoices().catch((err) => setNote(err instanceof Error ? err.message : "Filter failed"));
+        }}
+      >
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="px-3 py-2">
+          <option value="">All</option>
+          <option value="outstanding">Outstanding</option>
+          <option value="paid">Paid</option>
+          <option value="overdue">Overdue</option>
+        </select>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Invoice or email" className="auth-field" />
+        <button className="auth-submit">Filter</button>
+        <a className="underline self-center text-sm" href={`/api/admin/billing/invoices.csv?status=${encodeURIComponent(status)}&q=${encodeURIComponent(query)}`}>
+          Export CSV
+        </a>
+      </form>
+      {note && <p className="mt-3 text-sm">{note}</p>}
+      <ul className="mt-6 space-y-3">
+        {invoices.map((invoice) => (
+          <li key={invoice.id} className="panel p-4 text-sm">
+            <div>{invoice.email} · {invoice.status} · ${(invoice.amount_due_cents / 100).toFixed(2)}</div>
+            <div className="text-mute">{invoice.id}{invoice.payment_reference ? ` · ${invoice.payment_reference}` : ""}</div>
+            <div className="mt-2 flex flex-wrap gap-3">
+              <button className="underline" onClick={() => act(`/api/admin/billing/invoices/${invoice.id}/paid`)}>Mark paid</button>
+              <button className="underline" onClick={() => act(`/api/admin/billing/invoices/${invoice.id}/disputed`)}>Mark disputed</button>
+              {settings?.staff_role === "admin" && (
+                <>
+                  <button className="underline" onClick={() => act(`/api/admin/billing/invoices/${invoice.id}/waive`)}>Waive</button>
+                  <button
+                    className="underline"
+                    onClick={() => {
+                      const raw = window.prompt("Discount in dollars");
+                      if (!raw) return;
+                      act(`/api/admin/billing/invoices/${invoice.id}/discount`, { discount_cents: Math.round(Number(raw) * 100) });
+                    }}
+                  >
+                    Discount
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Shell>
+  );
+}

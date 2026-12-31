@@ -19,6 +19,8 @@ export default function OnboardingPage() {
   const [picked, setPicked] = useState<Occupation[]>([]);
   const [suggestions, setSuggestions] = useState<{ title: string; reason: string; job_types: string[] }[]>([]);
   const [error, setError] = useState("");
+  const [terms, setTerms] = useState<{ enabled: boolean; summary: string; accepted: boolean } | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   async function loadInterview() {
     const data = await api<{ question: Question; complete: boolean }>("/api/onboarding/interview");
@@ -29,6 +31,12 @@ export default function OnboardingPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     loadInterview().catch((err) => setError(err instanceof Error ? err.message : "Could not load interview"));
+    api<{ enabled: boolean; summary: string; accepted: boolean }>("/api/billing/terms")
+      .then((data) => {
+        setTerms(data);
+        setAcceptedTerms(data.accepted);
+      })
+      .catch(() => setTerms(null));
   }, []);
 
   async function submitAnswer(e: FormEvent) {
@@ -92,6 +100,13 @@ export default function OnboardingPage() {
         review_floor: 70,
       }),
     });
+    if (terms?.enabled && !terms.accepted) {
+      if (!acceptedTerms) {
+        setError("Accept the billing terms before finishing onboarding.");
+        return;
+      }
+      await api("/api/billing/terms/accept", { method: "POST" });
+    }
     await api("/api/onboarding/complete", { method: "POST" });
     try {
       await api("/api/jobs/discover", { method: "POST" });
@@ -207,6 +222,12 @@ export default function OnboardingPage() {
             <input name="remote_only" type="checkbox" /> Remote only
           </label>
           <p className="col-span-2 text-sm text-mute">Auto-approve stays on by default. Integrations can be connected later.</p>
+          {terms?.enabled && (
+            <label className="col-span-2 text-sm text-mute flex items-start gap-2">
+              <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
+              <span>{terms.summary}</span>
+            </label>
+          )}
           <button className="col-span-2 rounded-full bg-ink text-bg py-2">Finish and discover jobs</button>
         </form>
       )}

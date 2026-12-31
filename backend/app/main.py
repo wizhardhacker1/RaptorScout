@@ -12,6 +12,7 @@ from app.routers import (
     analytics,
     applications,
     auth,
+    billing,
     bookmark,
     credentials,
     health,
@@ -53,6 +54,7 @@ if settings.cors_origins:
 app.include_router(health.router, prefix="/api")
 app.include_router(activity.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
+app.include_router(billing.router, prefix="/api")
 app.include_router(resume.router, prefix="/api")
 app.include_router(preferences.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
