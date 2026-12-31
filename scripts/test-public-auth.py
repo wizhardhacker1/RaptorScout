@@ -91,29 +91,9 @@ def main() -> int:
             fail("system bounced back to onboarding")
         page.goto(f"{BASE}/onboarding", wait_until="networkidle")
 
-        answers = {
-            "life_stage": "experienced",
-            "location": "Austin",
-            "work_authorization": "yes",
-            "roles": "Engineer at Acme, 2020 to 2024",
-            "skills": "python, sql",
-        }
-        for _ in range(8):
-            if page.locator("text=Career targeting").count():
-                break
-            prompt = page.locator("form.panel p").inner_text()
-            answer = "experienced"
-            if "Where do you want to work" in prompt:
-                answer = answers["location"]
-            elif "authorized to work" in prompt:
-                answer = answers["work_authorization"]
-            elif "List roles" in prompt:
-                answer = answers["roles"]
-            elif "List skills" in prompt:
-                answer = answers["skills"]
-            page.fill("textarea", answer)
-            page.click("text=Save answer")
-            page.wait_for_timeout(400)
+        page.get_by_role("button", name="experienced", exact=True).click()
+        page.fill('input[placeholder="Location or remote"]', "Austin")
+        page.get_by_role("button", name="Save profile", exact=True).click()
         page.wait_for_selector("text=Career targeting", timeout=15000)
         page.click("text=Save targets")
         page.wait_for_selector("text=Finish and discover jobs", timeout=15000)

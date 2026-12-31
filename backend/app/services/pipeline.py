@@ -88,7 +88,11 @@ def discover_for_user(db: Session, user: User) -> int:
     created = 0
     seen_keys: set[str] = set()
     mode = "fixture" if fixtures_enabled() else "live"
+    paused = set((prefs.paused_sources if prefs else None) or [])
     for source in all_sources():
+        source_name = getattr(source, "name", source.__class__.__name__)
+        if source_name in paused:
+            continue
         found = 0
         error = ""
         try:
@@ -347,6 +351,14 @@ def submit_application(db: Session, user: User, app: Application, commit: bool =
             db.commit()
         return app
     job = app.job
+    paused = set((prefs.paused_sources if prefs else None) or [])
+    if job.source in paused:
+        app.status = "action_required"
+        app.action_reason = "source_paused"
+        _event(db, app, "source_paused", job.source)
+        if commit:
+            db.commit()
+        return app
     pdf = b""
     if app.pdf_object_key:
         try:

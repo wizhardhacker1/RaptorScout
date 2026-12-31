@@ -127,19 +127,20 @@ def handle_inbox_message(message_id: str) -> str:
                 notify_user(db, user, "Portal verification received", f"Allowlisted verification link captured ({len(links)}).")
             else:
                 notify_user(db, user, "Verification email ignored", "No allowlisted portal links found.")
-        if user and msg.classification in {"interview", "rejection"}:
+        if user and msg.classification in {"interview", "rejection", "offer", "viewed"}:
             apps = (
                 db.query(Application)
-                .filter(Application.user_id == user.id, Application.status.in_(["applied", "action_required", "interview"]))
+                .filter(Application.user_id == user.id, Application.status.in_(["applied", "action_required", "interview", "viewed", "offer"]))
                 .all()
             )
-            target_status = "interview" if msg.classification == "interview" else "rejected"
+            target_status = {"interview": "interview", "rejection": "rejected", "offer": "offer", "viewed": "viewed"}[msg.classification]
             for app in apps:
                 job = app.job
                 hay = f"{msg.subject} {msg.body}".lower()
                 if job.company.lower() in hay or job.title.lower() in hay:
-                    app.status = target_status
-                    notify_user(db, user, f"Tracker updated: {target_status}", f"{job.title} at {job.company}")
+                    from app.services.outcomes import record_status
+
+                    record_status(db, user, app, target_status, "alert email")
                     break
         msg.processed = True
         db.commit()

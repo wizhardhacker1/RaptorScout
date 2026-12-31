@@ -87,7 +87,7 @@ def mark_hired(
     app = db.get(Application, application_id)
     if not app or app.user_id != user.id:
         raise HTTPException(status_code=404, detail="Application not found")
-    if app.status not in {"applied", "interview", "hired"}:
+    if app.status not in {"applied", "viewed", "interview", "offer", "hired"}:
         raise HTTPException(status_code=400, detail="Only an applied or interview application can be marked hired")
     settings = get_settings_row(db)
     if settings.enabled and not user_accepted(user, settings):
@@ -136,6 +136,55 @@ def claim_payment(
     audit(db, "invoice_payment_claimed", invoice.id, user.id, client_ip(request))
     db.commit()
     return invoice_payload(invoice, get_settings_row(db))
+
+
+@router.post("/admin/billing/invoice-hired")
+def invoice_hired_users(
+    request: Request,
+    staff: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    settings = get_settings_row(db)
+    if not settings.enabled:
+        raise HTTPException(status_code=400, detail="Billing is not enabled")
+    hired = db.query(Application).filter(Application.status == "hired").all()
+    created = []
+    skipped_no_terms = []
+    skipped_existing = 0
+    skipped_salary = []
+    for app in hired:
+        user = db.get(User, app.user_id)
+        if not user or not user_accepted(user, settings):
+            skipped_no_terms.append(app.id)
+            continue
+        existing = db.query(Invoice).filter(Invoice.application_id == app.id).one_or_none()
+        if existing:
+            skipped_existing += 1
+            continue
+        salary = None
+        if settings.fee_type == "percent":
+            skipped_salary.append(app.id)
+            continue
+        invoice = create_invoice(db, user, app.id, salary)
+        if invoice:
+            created.append(invoice.id)
+            audit(db, "invoice_created", invoice.id, user.id, client_ip(request), actor=staff.email)
+    audit(
+        db,
+        "billing_retro_invoices",
+        f"created={len(created)} skipped_no_terms={len(skipped_no_terms)}",
+        staff.id,
+        client_ip(request),
+        actor=staff.email,
+    )
+    db.commit()
+    return {
+        "created": created,
+        "skipped_no_terms": skipped_no_terms,
+        "skipped_existing": skipped_existing,
+        "skipped_missing_salary": skipped_salary,
+    }
 
 
 @router.get("/admin/billing/settings")

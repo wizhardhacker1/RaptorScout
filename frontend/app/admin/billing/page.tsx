@@ -95,6 +95,18 @@ export default function AdminBillingPage() {
           <button className="col-span-2 rounded-full bg-ink text-bg py-2">Save billing settings</button>
         </form>
       )}
+      {settings?.enabled && settings.staff_role === "admin" && (
+        <button
+          className="mt-4 text-sm underline"
+          onClick={async () => {
+            const result = await api<{ created: string[]; skipped_no_terms: string[] }>("/api/admin/billing/invoice-hired", { method: "POST", body: "{}" });
+            setNote(`Created ${result.created.length} invoices. Skipped ${result.skipped_no_terms.length} hired users who never accepted terms.`);
+            await loadInvoices();
+          }}
+        >
+          Invoice hired users who accepted terms
+        </button>
+      )}
       <form
         className="mt-6 flex gap-2"
         onSubmit={(e) => {

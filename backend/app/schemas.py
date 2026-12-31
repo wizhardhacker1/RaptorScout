@@ -56,6 +56,37 @@ class HiredIn(BaseModel):
     first_month_salary_cents: int | None = Field(default=None, ge=1, le=100_000_000)
 
 
+class OnboardingProfileIn(BaseModel):
+    field: str = Field(min_length=1, max_length=120)
+    experience_level: str = Field(pattern="^(high_school|college|entry_level|experienced|career_changer|executive)$")
+    education: str = Field(default="", max_length=200)
+    work_type: str = Field(pattern="^(full-time|part-time|contract|internship)$")
+    location: str = Field(default="", max_length=200)
+    radius_miles: int = Field(default=25, ge=0, le=500)
+    salary_band: str = Field(default="", max_length=40)
+    availability: str = Field(default="", max_length=80)
+    under_18: bool = False
+    notes: str = Field(default="", max_length=2000)
+
+
+class ResumeConfirmIn(BaseModel):
+    headline: str = Field(default="", max_length=200)
+    summary: str = Field(default="", max_length=2000)
+    skills: list[str] = []
+    location: str = Field(default="", max_length=200)
+
+
+class StatusUpdateIn(BaseModel):
+    status: str = Field(pattern="^(applied|viewed|interview|offer|hired|rejected|withdrawn)$")
+    first_month_salary_cents: int | None = Field(default=None, ge=1, le=100_000_000)
+
+
+class SourcePauseIn(BaseModel):
+    source: str = Field(min_length=1, max_length=40)
+    paused: bool
+    global_pause: bool | None = None
+
+
 class PaymentClaimIn(BaseModel):
     reference: str = Field(default="", max_length=120)
 

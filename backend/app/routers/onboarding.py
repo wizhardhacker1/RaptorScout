@@ -8,8 +8,9 @@ from app.db import get_db
 from app.deps import get_current_user, require_csrf
 from app.models import Resume, User
 from app.llm.provider import provider_for_user
+from app.schemas import OnboardingProfileIn, ResumeConfirmIn
 from app.services.interview import build_resume_from_answers, next_question, record_answer
-from app.services.resume_parse import ResumeParseError, parse_resume_bytes
+from app.services.resume_parse import MAX_BYTES, ResumeParseError, parse_resume_bytes
 from app.services.taxonomy import keywords_for, load_taxonomy, search_occupations
 from app.services.versions import create_version
 
@@ -106,16 +107,96 @@ async def upload_resume(
     _: None = Depends(require_csrf),
     file: UploadFile = File(...),
 ):
-    data = await file.read()
+    data = await file.read(MAX_BYTES + 1)
     try:
         text = _parse_in_worker(file.filename or "resume.pdf", data)
     except ResumeParseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    provider = provider_for_user(db, user.id)
+    summary = text[:400]
+    try:
+        drafted = provider.complete(
+            "Summarize this resume using only facts present in the text. Do not add employers, dates, or degrees.\n" + text[:3000],
+            system="Return plain text only.",
+        )
+        if drafted and not drafted.strip().startswith("{"):
+            summary = drafted.strip()[:400]
+    except Exception:
+        summary = text[:400]
+    draft = {
+        "headline": text.split(".", 1)[0][:120],
+        "summary": summary,
+        "skills": [],
+        "location": "",
+        "excerpt": text[:400],
+        "provider": getattr(provider, "name", "none"),
+    }
     state = dict(user.interview_state or {})
     state["uploaded_resume_excerpt"] = text[:2000]
+    state["resume_draft"] = draft
     user.interview_state = state
     db.commit()
-    return {"parsed": True, "chars": len(text), "excerpt": text[:400], "worker": "parse_resume_upload"}
+    return {"parsed": True, "chars": len(text), "excerpt": text[:400], "draft": draft, "worker": "parse_resume_upload"}
+
+
+@router.post("/onboarding/resume-confirm")
+def confirm_resume(
+    payload: ResumeConfirmIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one()
+    resume.headline = payload.headline
+    safe_summary = payload.summary.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    resume.summary_html = f"<p>{safe_summary}</p>"
+    resume.skills = payload.skills
+    resume.location = payload.location
+    create_version(db, user, resume, "Confirmed uploaded resume draft")
+    db.commit()
+    return {"confirmed": True, "headline": resume.headline}
+
+
+@router.post("/onboarding/profile")
+def save_onboarding_profile(
+    payload: OnboardingProfileIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    answers = {
+        "life_stage": payload.experience_level,
+        "location": payload.location or "remote",
+        "work_authorization": "yes",
+        "roles": payload.notes or f"{payload.field} ({payload.experience_level})",
+        "skills": payload.field,
+        "coursework": payload.education,
+        "work_type": payload.work_type,
+        "salary_band": payload.salary_band,
+        "availability": payload.availability,
+    }
+    if payload.experience_level == "high_school":
+        answers["under_18"] = "yes" if payload.under_18 else "no"
+        user.under_18 = payload.under_18
+    state = {"answers": answers, "profile": payload.model_dump()}
+    user.interview_state = state
+    prefs = user.preferences
+    if prefs:
+        prefs.radius_miles = payload.radius_miles
+        prefs.job_types = [payload.work_type]
+        if payload.location:
+            prefs.locations = [payload.location]
+    built = build_resume_from_answers(answers, user.full_name, user.email, provider_for_user(db, user.id))
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one()
+    resume.headline = built["headline"]
+    resume.summary_html = built["summary_html"]
+    resume.location = built["location"]
+    resume.experience = built["experience"]
+    resume.education = built["education"]
+    resume.skills = built["skills"]
+    create_version(db, user, resume, "Built from onboarding choices")
+    db.commit()
+    return {"complete": True, "resume": built}
 
 
 @router.get("/onboarding/suggestions")

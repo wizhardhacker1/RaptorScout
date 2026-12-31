@@ -3,8 +3,11 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import Application, User
+from app.schemas import StatusUpdateIn
+from app.services.billing import create_invoice, get_settings_row, invoice_payload, user_accepted
+from app.services.outcomes import history, record_status
 from app.services.pipeline import approve_application as approve_and_submit
 from app.services.storage import get_pdf, presign_get
 
@@ -51,6 +54,57 @@ def list_applications(user: User = Depends(get_current_user), db: Session = Depe
         .all()
     )
     return [_serialize(a) for a in apps]
+
+
+@router.get("/review-queue")
+def review_queue(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    floor = user.review_floor or 70
+    ceiling = user.auto_submit_threshold or 85
+    apps = (
+        db.query(Application)
+        .filter(Application.user_id == user.id, Application.status == "action_required")
+        .order_by(Application.created_at.desc())
+        .all()
+    )
+    rows = []
+    for app in apps:
+        borderline = floor <= app.match_score < ceiling
+        if app.action_reason == "quality_review" or borderline:
+            rows.append(_serialize(app))
+    return rows
+
+
+@router.get("/{application_id}/history")
+def application_history(application_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    app = db.get(Application, application_id)
+    if not app or app.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Application not found")
+    return {"id": app.id, "status": app.status, "history": history(db, app)}
+
+
+@router.post("/{application_id}/status")
+def update_status(
+    application_id: str,
+    payload: StatusUpdateIn,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    app = db.get(Application, application_id)
+    if not app or app.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Application not found")
+    record_status(db, user, app, payload.status, "manual")
+    invoice = None
+    settings = get_settings_row(db)
+    if payload.status == "hired":
+        if settings.enabled and not user_accepted(user, settings):
+            raise HTTPException(status_code=400, detail="Accept the current billing terms before marking hired")
+        try:
+            invoice = create_invoice(db, user, app.id, payload.first_month_salary_cents)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    db.commit()
+    return {"application": _serialize(app), "invoice": invoice_payload(invoice, settings) if invoice else None}
 
 
 @router.get("/{application_id}")

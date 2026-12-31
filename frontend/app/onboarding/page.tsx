@@ -5,32 +5,33 @@ import { FormEvent, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
 
-type Question = { id: string; prompt: string } | null;
 type Occupation = { code: string; title: string; job_zone: number | null; alternate_titles: string[] };
 
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
-  const [question, setQuestion] = useState<Question>(null);
-  const [answer, setAnswer] = useState("");
   const [resume, setResume] = useState<Record<string, unknown> | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Occupation[]>([]);
   const [picked, setPicked] = useState<Occupation[]>([]);
   const [suggestions, setSuggestions] = useState<{ title: string; reason: string; job_types: string[] }[]>([]);
+
   const [error, setError] = useState("");
   const [terms, setTerms] = useState<{ enabled: boolean; summary: string; accepted: boolean } | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-
-  async function loadInterview() {
-    const data = await api<{ question: Question; complete: boolean }>("/api/onboarding/interview");
-    setQuestion(data.question);
-    if (data.complete) setStep(2);
-  }
+  const [field, setField] = useState("Software");
+  const [experience, setExperience] = useState("experienced");
+  const [education, setEducation] = useState("Bachelor's");
+  const [workType, setWorkType] = useState("full-time");
+  const [radius, setRadius] = useState("25");
+  const [salaryBand, setSalaryBand] = useState("60000-90000");
+  const [availability, setAvailability] = useState("immediate");
+  const [locationChoice, setLocationChoice] = useState("");
+  const [notes, setNotes] = useState("");
+  const [under18, setUnder18] = useState(false);
+  const [draft, setDraft] = useState<{ headline: string; summary: string; excerpt: string } | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
-    loadInterview().catch((err) => setError(err instanceof Error ? err.message : "Could not load interview"));
     api<{ enabled: boolean; summary: string; accepted: boolean }>("/api/billing/terms")
       .then((data) => {
         setTerms(data);
@@ -38,28 +39,6 @@ export default function OnboardingPage() {
       })
       .catch(() => setTerms(null));
   }, []);
-
-  async function submitAnswer(e: FormEvent) {
-    e.preventDefault();
-    if (!question) return;
-    const data = await api<{ question: Question; complete: boolean }>("/api/onboarding/interview", {
-      method: "POST",
-      body: JSON.stringify({ question_id: question.id, answer }),
-    });
-    setAnswer("");
-    setQuestion(data.question);
-    if (data.complete) {
-      try {
-        const built = await api<Record<string, unknown>>("/api/onboarding/interview/build", { method: "POST" });
-        setResume(built);
-        const suggested = await api<{ suggestions: { title: string; reason: string; job_types: string[] }[] }>("/api/onboarding/suggestions");
-        setSuggestions(suggested.suggestions);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Resume draft could not be built. You can still finish onboarding.");
-      }
-      setStep(2);
-    }
-  }
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -120,16 +99,13 @@ export default function OnboardingPage() {
     <Shell>
       <p className="text-mute text-sm">Onboarding</p>
       <h1 className="font-display text-4xl mt-2 tracking-tight">
-        {step === 1 ? "Resume interview" : step === 2 ? "Career targeting" : "Preferences"}
+        {step === 1 ? "Profile" : step === 2 ? "Career targeting" : "Preferences"}
       </h1>
       {error && <p className="mt-4">{error}</p>}
-      {step === 1 && question && (
-        <form onSubmit={submitAnswer} className="panel mt-8 p-6 space-y-4">
-          <p className="text-lg">{question.prompt}</p>
-          <textarea className="w-full px-3 py-2 h-28" value={answer} onChange={(e) => setAnswer(e.target.value)} required />
-          <button className="rounded-full bg-ink text-bg px-5 py-2">Save answer</button>
+      {step === 1 && (
+        <div className="panel mt-8 p-6 space-y-4">
           <label className="block text-sm text-mute">
-            Optional resume upload (PDF or DOCX)
+            Upload resume (PDF or DOCX)
             <input
               type="file"
               accept=".pdf,.docx"
@@ -146,10 +122,113 @@ export default function OnboardingPage() {
                   credentials: "include",
                   headers: { "X-CSRF-Token": decodeURIComponent(csrf) },
                 });
-                if (!res.ok) setError("Resume upload was rejected");
+                if (!res.ok) {
+                  setError("Resume upload was rejected");
+                  return;
+                }
+                const data = await res.json();
+                setDraft(data.draft);
               }}
             />
           </label>
+          {draft && (
+            <div className="space-y-2">
+              <p className="text-sm">Confirm the draft profile. Nothing was added beyond the resume text.</p>
+              <p>{draft.headline}</p>
+              <p className="text-sm text-mute">{draft.summary}</p>
+              <button
+                type="button"
+                className="rounded-full bg-ink text-bg px-4 py-2 text-sm"
+                onClick={async () => {
+                  await api("/api/onboarding/resume-confirm", {
+                    method: "POST",
+                    body: JSON.stringify({ headline: draft.headline, summary: draft.summary, skills: [], location: locationChoice }),
+                  });
+                  setStep(2);
+                }}
+              >
+                Confirm draft
+              </button>
+            </div>
+          )}
+          <p className="text-sm text-mute">Or choose your profile</p>
+          <div className="flex flex-wrap gap-2">
+            {["high_school", "college", "entry_level", "experienced", "career_changer", "executive"].map((item) => (
+              <button key={item} type="button" className={`rounded-full border px-3 py-1 text-sm ${experience === item ? "bg-ink text-bg" : ""}`} onClick={() => setExperience(item)}>
+                {item.replace("_", " ")}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {["Software", "Healthcare", "Operations", "Education", "Trades"].map((item) => (
+              <button key={item} type="button" className={`rounded-full border px-3 py-1 text-sm ${field === item ? "bg-ink text-bg" : ""}`} onClick={() => setField(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <select className="px-3 py-2" value={education} onChange={(e) => setEducation(e.target.value)}>
+            <option>High school</option>
+            <option>Bachelor&apos;s</option>
+            <option>Master&apos;s</option>
+            <option>License</option>
+          </select>
+          <select className="px-3 py-2" value={workType} onChange={(e) => setWorkType(e.target.value)}>
+            <option value="full-time">Full-time</option>
+            <option value="part-time">Part-time</option>
+            <option value="contract">Contract</option>
+            <option value="internship">Internship</option>
+          </select>
+          <input className="px-3 py-2 w-full" placeholder="Location or remote" value={locationChoice} onChange={(e) => setLocationChoice(e.target.value)} />
+          <select className="px-3 py-2" value={radius} onChange={(e) => setRadius(e.target.value)}>
+            <option value="10">10 miles</option>
+            <option value="25">25 miles</option>
+            <option value="50">50 miles</option>
+            <option value="0">Remote only</option>
+          </select>
+          <select className="px-3 py-2" value={salaryBand} onChange={(e) => setSalaryBand(e.target.value)}>
+            <option value="0-40000">Under 40k</option>
+            <option value="40000-60000">40k-60k</option>
+            <option value="60000-90000">60k-90k</option>
+            <option value="90000+">90k+</option>
+          </select>
+          <select className="px-3 py-2" value={availability} onChange={(e) => setAvailability(e.target.value)}>
+            <option value="immediate">Available now</option>
+            <option value="two_weeks">Two weeks</option>
+            <option value="flexible">Flexible</option>
+          </select>
+          {experience === "high_school" && (
+            <label className="text-sm text-mute flex items-center gap-2">
+              <input type="checkbox" checked={under18} onChange={(e) => setUnder18(e.target.checked)} /> I am under 18
+            </label>
+          )}
+          <textarea className="w-full px-3 py-2 h-20" placeholder="Optional notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <button
+            type="button"
+            className="rounded-full bg-ink text-bg px-5 py-2"
+            onClick={async () => {
+              const built = await api<{ resume: Record<string, unknown> }>("/api/onboarding/profile", {
+                method: "POST",
+                body: JSON.stringify({
+                  field,
+                  experience_level: experience,
+                  education,
+                  work_type: workType,
+                  location: locationChoice,
+                  radius_miles: Number(radius),
+                  salary_band: salaryBand,
+                  availability,
+                  under_18: under18,
+                  notes,
+                }),
+              });
+              setResume(built.resume);
+              const suggested = await api<{ suggestions: { title: string; reason: string; job_types: string[] }[] }>("/api/onboarding/suggestions");
+              setSuggestions(suggested.suggestions);
+              setStep(2);
+            }}
+          >
+            Save profile
+          </button>
           <button
             type="button"
             className="text-sm underline"
@@ -160,7 +239,7 @@ export default function OnboardingPage() {
           >
             Skip for now
           </button>
-        </form>
+        </div>
       )}
       {step === 2 && (
         <div className="mt-8 space-y-6">

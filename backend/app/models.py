@@ -120,6 +120,7 @@ class JobPreference(Base):
     greenhouse_boards: Mapped[list] = mapped_column(JSON, default=list)
     lever_companies: Mapped[list] = mapped_column(JSON, default=list)
     ashby_boards: Mapped[list] = mapped_column(JSON, default=list)
+    paused_sources: Mapped[list] = mapped_column(JSON, default=list)
     auto_apply: Mapped[bool] = mapped_column(Boolean, default=False)
     min_pay: Mapped[int] = mapped_column(Integer, default=0)
     pay_period: Mapped[str] = mapped_column(String(20), default="salary")

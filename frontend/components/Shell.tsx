@@ -20,6 +20,8 @@ const NAV = [
   { href: "/bookmark", label: "Bookmarklet" },
   { href: "/account", label: "Account" },
   { href: "/billing", label: "Billing" },
+  { href: "/analytics", label: "Analytics" },
+  { href: "/review", label: "Review" },
 ];
 
 const ADMIN_NAV = { href: "/system", label: "System" };
