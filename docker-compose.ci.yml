@@ -1,0 +1,8 @@
+# CI-only port binding. Some GitHub runners already listen on 127.0.0.2:443,
+# and Linux rejects a wildcard bind of 0.0.0.0:443 while that address is taken.
+# Production compose still publishes 80 and 443 on every interface.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
