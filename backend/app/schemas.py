@@ -19,6 +19,29 @@ class PasswordChangeIn(BaseModel):
     new_password: str = Field(min_length=12, max_length=128)
 
 
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=16, max_length=200)
+    new_password: str = Field(min_length=12, max_length=128)
+    code: str = Field(min_length=6, max_length=32)
+
+
+class RecoveryRegenIn(BaseModel):
+    code: str = Field(min_length=6, max_length=32)
+
+
+class StaffRoleIn(BaseModel):
+    role: str = Field(pattern="^(user|support|admin)$")
+
+
+class TrialIn(BaseModel):
+    days: int | None = Field(default=None, ge=1, le=3650)
+    applications: int | None = Field(default=None, ge=1, le=100000)
+
+
 class MFACodeIn(BaseModel):
     code: str = Field(min_length=6, max_length=16)
 

@@ -45,6 +45,27 @@ def ensure_bucket() -> None:
     _ensured = True
 
 
+def put_bytes(object_key: str, data: bytes, content_type: str) -> str:
+    if _use_local():
+        path = _LOCAL_ROOT / object_key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return object_key
+    settings = get_settings()
+    ensure_bucket()
+    _client().put_object(
+        Bucket=settings.minio_bucket,
+        Key=object_key,
+        Body=io.BytesIO(data),
+        ContentType=content_type,
+    )
+    return object_key
+
+
+def get_bytes(object_key: str) -> bytes:
+    return get_pdf(object_key)
+
+
 def put_pdf(object_key: str, data: bytes) -> str:
     if _use_local():
         path = _LOCAL_ROOT / object_key

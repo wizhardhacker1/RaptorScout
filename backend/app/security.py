@@ -41,7 +41,7 @@ def normalize_recovery_code(code: str) -> str:
     return "".join(ch for ch in code.upper() if ch.isalnum())
 
 
-def generate_recovery_codes(n: int = 8) -> list[str]:
+def generate_recovery_codes(n: int = 10) -> list[str]:
     codes = []
     for _ in range(n):
         raw = secrets.token_hex(4).upper()

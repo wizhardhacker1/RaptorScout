@@ -173,6 +173,7 @@ MINIO_USE_SSL=false
 MINIO_PUBLIC_ENDPOINT=localhost
 PRESIGN_EXPIRES_SECONDS=60
 
+# Optional. Leave SMTP_HOST empty to require an administrator password reset.
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_USER=

@@ -10,17 +10,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     APP_VERSION=${APP_VERSION}
 
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-        curl \
+        curl nodejs npm \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+RUN npm install --omit=dev sharp@0.35.6 && npm cache clean --force
 
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
 COPY advisory-report.json ./advisory-report.json
 
 USER 10001
