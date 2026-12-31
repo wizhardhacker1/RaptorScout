@@ -32,21 +32,21 @@ export default function RegisterPage() {
 
   return (
     <AuthCard title="Create account">
-      <form onSubmit={onSubmit} method="post" className="space-y-4">
+      <form onSubmit={onSubmit} method="post" className="space-y-5">
         <label className="block text-sm text-mute">
           Full name
-          <input name="full_name" required className="mt-1 w-full px-3 py-2" />
+          <input name="full_name" required className="auth-field mt-2" />
         </label>
         <label className="block text-sm text-mute">
           Email
-          <input name="email" type="email" required className="mt-1 w-full px-3 py-2" />
+          <input name="email" type="email" required className="auth-field mt-2" />
         </label>
         <label className="block text-sm text-mute">
           Password (12+ characters)
-          <input name="password" type="password" minLength={12} required className="mt-1 w-full px-3 py-2" />
+          <input name="password" type="password" minLength={12} required className="auth-field mt-2" />
         </label>
         {error && <p className="text-sm text-ink">{error}</p>}
-        <button className="w-full bg-ink text-bg py-2 font-medium">Register</button>
+        <button className="auth-submit">Register <span aria-hidden="true">→</span></button>
       </form>
       <p className="mt-4 text-sm text-mute">
         Already flying? <Link href="/login" className="text-ink underline">Sign in</Link>

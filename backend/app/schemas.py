@@ -34,6 +34,7 @@ class ResumeIn(BaseModel):
     skills: list[str] = []
     metrics: list[str] = []
     behavioral_qa: list[dict[str, Any]] = []
+    change_note: str = ""
 
 
 class PreferencesIn(BaseModel):
@@ -48,7 +49,15 @@ class PreferencesIn(BaseModel):
     lever_companies: list[str] = []
     ashby_boards: list[str] = []
     auto_apply: bool = False
-    review_queue_enabled: bool = True
+    review_queue_enabled: bool = False
+    review_mode: str = "auto"
+    auto_submit_threshold: int = Field(default=85, ge=0, le=100)
+    review_floor: int = Field(default=70, ge=0, le=100)
+    min_pay: int = 0
+    pay_period: str = "salary"
+    schedule: str = ""
+    job_types: list[str] = []
+    radius_miles: int = 25
 
 
 class CredentialIn(BaseModel):
@@ -71,6 +80,8 @@ class InboxIn(BaseModel):
     sender: str = ""
     subject: str = ""
     body: str = ""
+    dkim_pass: bool = False
+    spf_pass: bool = False
 
 
 class ProfileIn(BaseModel):
@@ -78,3 +89,8 @@ class ProfileIn(BaseModel):
     phone: str = ""
     notify_email: bool = True
     notify_sms: bool = False
+    notify_prefs: dict[str, Any] = {}
+    quiet_hours_start: str = ""
+    quiet_hours_end: str = ""
+    alert_batch_minutes: int = Field(default=15, ge=1, le=180)
+    audit_retention_days: int = Field(default=365, ge=30, le=3650)

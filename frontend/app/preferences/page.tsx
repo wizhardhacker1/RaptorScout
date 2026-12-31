@@ -17,6 +17,9 @@ type Prefs = {
   ashby_boards: string[];
   auto_apply: boolean;
   review_queue_enabled: boolean;
+  review_mode: string;
+  auto_submit_threshold: number;
+  review_floor: number;
 };
 
 export default function PreferencesPage() {
@@ -49,9 +52,9 @@ export default function PreferencesPage() {
 
   return (
     <Shell>
-      <p className="text-mute text-sm tracking-[0.2em] uppercase">Targeting</p>
-      <h1 className="text-4xl mt-2">Job preferences</h1>
-      <form onSubmit={onSubmit} className="mt-8 bg-surface/80 border border-raised p-6 grid grid-cols-2 gap-4">
+      <p className="text-mute text-sm">Targeting</p>
+      <h1 className="font-display text-4xl mt-2 tracking-tight">Job preferences</h1>
+      <form onSubmit={onSubmit} className="panel mt-8 p-6 grid grid-cols-2 gap-4">
         <label className="col-span-2 text-sm text-mute">
           Target titles
           <input className="mt-1 w-full px-3 py-2" value={prefs.target_titles.join(", ")} onChange={(e) => setPrefs({ ...prefs, target_titles: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
@@ -87,13 +90,26 @@ export default function PreferencesPage() {
         <label className="text-sm text-mute flex items-center gap-2">
           <input type="checkbox" checked={prefs.remote_only} onChange={(e) => setPrefs({ ...prefs, remote_only: e.target.checked })} /> Remote only
         </label>
-        <label className="text-sm text-mute flex items-center gap-2">
-          <input type="checkbox" checked={prefs.review_queue_enabled} onChange={(e) => setPrefs({ ...prefs, review_queue_enabled: e.target.checked })} /> Review queue before submit
+        <label className="text-sm text-mute">
+          Review mode
+          <select className="mt-1 w-full px-3 py-2" value={prefs.review_mode || "auto"} onChange={(e) => setPrefs({ ...prefs, review_mode: e.target.value })}>
+            <option value="auto">Auto-approve</option>
+            <option value="always">Review everything</option>
+            <option value="never">Never auto-submit</option>
+          </select>
+        </label>
+        <label className="text-sm text-mute">
+          Auto-submit threshold
+          <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.auto_submit_threshold ?? 85} onChange={(e) => setPrefs({ ...prefs, auto_submit_threshold: Number(e.target.value) })} />
+        </label>
+        <label className="text-sm text-mute">
+          Review floor
+          <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.review_floor ?? 70} onChange={(e) => setPrefs({ ...prefs, review_floor: Number(e.target.value) })} />
         </label>
         <label className="text-sm text-mute flex items-center gap-2 col-span-2">
           <input type="checkbox" checked={prefs.auto_apply} onChange={(e) => setPrefs({ ...prefs, auto_apply: e.target.checked })} /> Enable auto-apply (requires MFA)
         </label>
-        <button className="bg-ink text-bg px-5 py-2">Save preferences</button>
+        <button className="rounded-full bg-ink text-bg px-5 py-2">Save preferences</button>
         {status && <span className="text-sm text-mute self-center">{status}</span>}
       </form>
     </Shell>

@@ -28,17 +28,17 @@ export default function LoginPage() {
 
   return (
     <AuthCard title="Sign in">
-      <form onSubmit={onSubmit} method="post" className="space-y-4">
+      <form onSubmit={onSubmit} method="post" className="space-y-5">
         <label className="block text-sm text-mute">
           Email
-          <input name="email" type="email" required className="mt-1 w-full px-3 py-2" />
+          <input name="email" type="email" required className="auth-field mt-2" />
         </label>
         <label className="block text-sm text-mute">
           Password
-          <input name="password" type="password" required className="mt-1 w-full px-3 py-2" />
+          <input name="password" type="password" required className="auth-field mt-2" />
         </label>
         {error && <p className="text-sm">{error}</p>}
-        <button className="w-full bg-ink text-bg py-2 font-medium">Continue</button>
+        <button className="auth-submit">Continue <span aria-hidden="true">→</span></button>
       </form>
       <p className="mt-4 text-sm text-mute">
         New here? <Link href="/register" className="text-ink underline">Create an account</Link>

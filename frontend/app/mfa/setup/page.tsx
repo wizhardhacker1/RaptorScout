@@ -39,19 +39,19 @@ export default function MFASetupPage() {
     <AuthCard title="Set up MFA">
       {qr && (
         <div
-          className="mx-auto bg-white p-2 w-48 h-48 [&>svg]:w-full [&>svg]:h-full"
+          className="mfa-qr mx-auto bg-white p-2 w-48 h-48 rounded-2xl [&>svg]:w-full [&>svg]:h-full"
           dangerouslySetInnerHTML={{ __html: qr }}
         />
       )}
       {secret && <p className="mt-3 text-xs text-mute break-all">Secret: {secret}</p>}
       {!codes ? (
-        <form onSubmit={onSubmit} className="mt-6 space-y-4">
+        <form onSubmit={onSubmit} className="mt-6 space-y-5">
           <label className="block text-sm text-mute">
             Authenticator code
-            <input name="code" required className="mt-1 w-full px-3 py-2" />
+            <input name="code" required className="auth-field mt-2" />
           </label>
           {error && <p className="text-sm">{error}</p>}
-          <button className="w-full bg-ink text-bg py-2 font-medium">Verify and enable</button>
+          <button className="auth-submit">Verify and enable <span aria-hidden="true">→</span></button>
         </form>
       ) : (
         <div className="mt-6 space-y-3">
@@ -63,8 +63,8 @@ export default function MFASetupPage() {
               </li>
             ))}
           </ul>
-          <button onClick={() => router.push("/onboarding")} className="w-full bg-ink text-bg py-2 font-medium">
-            Continue to onboarding
+          <button onClick={() => router.push("/onboarding")} className="auth-submit">
+            Continue to onboarding <span aria-hidden="true">→</span>
           </button>
         </div>
       )}

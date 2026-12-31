@@ -46,6 +46,9 @@ async def inbound_inbox(
         sender=payload.sender,
         subject=payload.subject,
         body=payload.body,
+        dkim_pass=payload.dkim_pass,
+        spf_pass=payload.spf_pass,
+        auth_verified=True,
     )
     db.add(row)
     db.commit()

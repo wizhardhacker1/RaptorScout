@@ -5,7 +5,26 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.db import Base, engine
-from app.routers import analytics, applications, auth, credentials, health, inbox, jobs, notifications, preferences, resume
+from app.routers import (
+    activity,
+    admin,
+    agent,
+    analytics,
+    applications,
+    auth,
+    bookmark,
+    credentials,
+    health,
+    inbox,
+    integrations,
+    jobs,
+    notifications,
+    onboarding,
+    preferences,
+    resume,
+    review,
+    vault,
+)
 from app.services.storage import ensure_bucket
 
 
@@ -32,6 +51,7 @@ if settings.cors_origins:
     )
 
 app.include_router(health.router, prefix="/api")
+app.include_router(activity.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(resume.router, prefix="/api")
 app.include_router(preferences.router, prefix="/api")
@@ -41,3 +61,10 @@ app.include_router(credentials.router, prefix="/api")
 app.include_router(inbox.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
+app.include_router(integrations.router, prefix="/api")
+app.include_router(agent.router, prefix="/api")
+app.include_router(review.router, prefix="/api")
+app.include_router(bookmark.router, prefix="/api")
+app.include_router(vault.router, prefix="/api")
+app.include_router(onboarding.router, prefix="/api")

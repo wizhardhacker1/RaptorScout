@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     per_domain_rate_limit_per_minute: int = 6
 
     cors_origins: str = ""
+    admin_emails: str = ""
+    github_repo: str = "wizhardhacker1/RaptorScout"
+    app_version: str = "1.0.0"
+    git_commit: str = "unknown"
+    advisory_report_path: str = "/app/advisory-report.json"
 
     @field_validator("llm_force_mock", mode="before")
     @classmethod
@@ -94,6 +99,10 @@ class Settings(BaseSettings):
     @property
     def testing(self) -> bool:
         return self.environment.lower() in {"test", "testing", "ci"}
+
+    @property
+    def admin_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
 
 @lru_cache

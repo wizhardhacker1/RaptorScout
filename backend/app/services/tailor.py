@@ -21,6 +21,7 @@ def resume_to_dict(resume, user) -> dict[str, Any]:
         "skills": resume.skills or [],
         "metrics": resume.metrics or [],
         "behavioral_qa": resume.behavioral_qa or [],
+        "master_version_id": getattr(resume, "current_version_id", "") or "",
     }
 
 
@@ -52,6 +53,11 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any]) -> dict[str, Any]
             skills_sorted.append(skill)
     tailored["skills"] = skills_sorted
     tailored["target_job"] = {"title": job.get("title"), "company": job.get("company")}
+    tailored["cover_letter"] = (
+        f"I am applying for {job.get('title')} at {job.get('company')}. "
+        f"{sanitize_text(summary, 400)}"
+    )
+    tailored["qa_answers"] = resume.get("behavioral_qa") or []
     return tailored
 
 

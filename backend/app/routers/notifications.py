@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user, require_csrf
 from app.models import Notification, User
+from app.services.apply_alerts import flush_alerts
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -28,6 +29,17 @@ def list_notifications(user: User = Depends(get_current_user), db: Session = Dep
         }
         for n in rows
     ]
+
+
+@router.post("/flush")
+def flush_notifications(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    count = flush_alerts(db, user, force=True)
+    db.commit()
+    return {"flushed": count}
 
 
 @router.post("/{notification_id}/read")

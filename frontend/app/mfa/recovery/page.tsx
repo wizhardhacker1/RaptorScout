@@ -25,13 +25,13 @@ export default function MFARecoveryPage() {
 
   return (
     <AuthCard title="Recovery code">
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="space-y-5">
         <label className="block text-sm text-mute">
           One-time recovery code
-          <input name="code" required className="mt-1 w-full px-3 py-2" />
+          <input name="code" required className="auth-field mt-2" />
         </label>
         {error && <p className="text-sm">{error}</p>}
-        <button className="w-full bg-ink text-bg py-2 font-medium">Unlock session</button>
+        <button className="auth-submit">Unlock session <span aria-hidden="true">→</span></button>
       </form>
     </AuthCard>
   );

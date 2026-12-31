@@ -26,13 +26,13 @@ export default function MFAVerifyPage() {
 
   return (
     <AuthCard title="Verify MFA">
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="space-y-5">
         <label className="block text-sm text-mute">
           Authenticator code
-          <input name="code" required className="mt-1 w-full px-3 py-2" />
+          <input name="code" required className="auth-field mt-2" />
         </label>
         {error && <p className="text-sm">{error}</p>}
-        <button className="w-full bg-ink text-bg py-2 font-medium">Verify</button>
+        <button className="auth-submit">Verify <span aria-hidden="true">→</span></button>
       </form>
       <p className="mt-4 text-sm text-mute">
         Lost your device? <Link href="/mfa/recovery" className="text-ink underline">Use a recovery code</Link>

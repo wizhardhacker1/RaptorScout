@@ -79,6 +79,32 @@ class OpenAICompatProvider:
         return data["choices"][0]["message"]["content"]
 
 
+def provider_for_user(db, user_id: str) -> LLMProvider:
+    """Prefer the user's Integrations LLM key, then the server key, then the mock."""
+    settings = get_settings()
+    if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+        return MockLLMProvider()
+    from app.models import UserIntegration
+    from app.services.integrations import load_config
+
+    row = (
+        db.query(UserIntegration)
+        .filter(UserIntegration.user_id == user_id, UserIntegration.provider == "llm")
+        .one_or_none()
+    )
+    config = load_config(row) if row else {}
+    api_key = str(config.get("api_key") or "")
+    if api_key:
+        base = str(config.get("base_url") or settings.llm_base_url)
+        model = str(config.get("model") or settings.llm_model)
+        try:
+            validate_public_url(base)
+        except SSRFError:
+            return get_llm_provider()
+        return OpenAICompatProvider(base, api_key, model)
+    return get_llm_provider()
+
+
 def get_llm_provider() -> LLMProvider:
     settings = get_settings()
     force_mock = (

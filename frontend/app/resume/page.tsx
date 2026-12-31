@@ -35,23 +35,32 @@ const empty: Resume = {
 export default function ResumePage() {
   const [resume, setResume] = useState<Resume>(empty);
   const [status, setStatus] = useState("");
+  const [versions, setVersions] = useState<{ id: string; version_number: number; change_note: string; archived: boolean }[]>([]);
+  const [diff, setDiff] = useState("");
+
+  async function loadVersions() {
+    setVersions(await api("/api/resume/versions"));
+  }
 
   useEffect(() => {
     api<Resume>("/api/resume").then(setResume).catch(() => setResume(empty));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
+    loadVersions().catch(() => setVersions([]));
   }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    await api("/api/resume", { method: "PUT", body: JSON.stringify(resume) });
+    await api("/api/resume", { method: "PUT", body: JSON.stringify({ ...resume, change_note: "Edited in resume builder" }) });
     setStatus("Saved");
+    await loadVersions();
   }
 
   return (
     <Shell>
-      <p className="text-mute text-sm tracking-[0.2em] uppercase">Master resume</p>
-      <h1 className="text-4xl mt-2">Resume builder</h1>
+      <p className="text-mute text-sm">Master resume</p>
+      <h1 className="font-display text-4xl mt-2 tracking-tight">Resume builder</h1>
       <form onSubmit={onSubmit} className="mt-8 space-y-6">
-        <section className="bg-surface/80 border border-raised p-6 grid grid-cols-2 gap-4">
+        <section className="panel p-6 grid grid-cols-2 gap-4">
           <input className="px-3 py-2 col-span-2" value={resume.headline} onChange={(e) => setResume({ ...resume, headline: e.target.value })} placeholder="Headline" />
           <input className="px-3 py-2" value={resume.email} onChange={(e) => setResume({ ...resume, email: e.target.value })} placeholder="Email" />
           <input className="px-3 py-2" value={resume.phone} onChange={(e) => setResume({ ...resume, phone: e.target.value })} placeholder="Phone" />
@@ -68,7 +77,7 @@ export default function ResumePage() {
             />
           </label>
         </section>
-        <section className="bg-surface/80 border border-raised p-6 space-y-3">
+        <section className="panel p-6 space-y-3">
           <h2 className="text-xl">Experience</h2>
           {resume.experience.map((item, idx) => (
             <div key={idx} className="grid grid-cols-3 gap-3">
@@ -98,7 +107,7 @@ export default function ResumePage() {
             Add role
           </button>
         </section>
-        <section className="bg-surface/80 border border-raised p-6 space-y-3">
+        <section className="panel p-6 space-y-3">
           <h2 className="text-xl">Education</h2>
           {resume.education.map((item, idx) => (
             <div key={idx} className="grid grid-cols-3 gap-3">
@@ -120,7 +129,7 @@ export default function ResumePage() {
             </div>
           ))}
         </section>
-        <section className="bg-surface/80 border border-raised p-6 grid grid-cols-2 gap-4">
+        <section className="panel p-6 grid grid-cols-2 gap-4">
           <label className="text-sm text-mute">
             Skills
             <textarea className="mt-1 w-full px-3 py-2 h-28" value={resume.skills.join(", ")} onChange={(e) => setResume({ ...resume, skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
@@ -130,7 +139,7 @@ export default function ResumePage() {
             <textarea className="mt-1 w-full px-3 py-2 h-28" value={resume.metrics.join("\n")} onChange={(e) => setResume({ ...resume, metrics: e.target.value.split("\n") })} />
           </label>
         </section>
-        <section className="bg-surface/80 border border-raised p-6 space-y-3">
+        <section className="panel p-6 space-y-3">
           <h2 className="text-xl">Behavioral Q&A bank</h2>
           {resume.behavioral_qa.map((item, idx) => (
             <div key={idx} className="space-y-2">
@@ -147,9 +156,29 @@ export default function ResumePage() {
             </div>
           ))}
         </section>
-        <button className="bg-ink text-bg px-5 py-2">Save resume</button>
+        <button className="rounded-full bg-ink text-bg px-5 py-2">Save resume</button>
         {status && <span className="ml-3 text-sm text-mute">{status}</span>}
       </form>
+      <section className="panel mt-8 p-6 space-y-3">
+        <h2 className="font-display text-2xl">Versions</h2>
+        {versions.map((version) => (
+          <div key={version.id} className="flex flex-wrap items-center gap-3 text-sm">
+            <span>v{version.version_number}</span>
+            <span className="text-mute">{version.change_note}</span>
+            {version.archived && <span className="text-mute">archived</span>}
+            <button type="button" className="underline" onClick={async () => {
+              const data = await api<{ changes: { field: string }[] }>(`/api/resume/versions/${version.id}/diff`);
+              setDiff(data.changes.map((c) => c.field).join(", ") || "No field changes");
+            }}>Diff</button>
+            <button type="button" className="underline" onClick={async () => {
+              await api(`/api/resume/versions/${version.id}/restore`, { method: "POST" });
+              setResume(await api<Resume>("/api/resume"));
+              await loadVersions();
+            }}>Restore</button>
+          </div>
+        ))}
+        {diff && <p className="text-sm text-mute">Changed fields: {diff}</p>}
+      </section>
     </Shell>
   );
 }

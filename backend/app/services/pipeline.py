@@ -4,13 +4,31 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import Application, ApplicationEvent, Job, JobPreference, Resume, User
+from app.models import (
+    Application,
+    ApplicationEvent,
+    Job,
+    JobPreference,
+    Resume,
+    User,
+    UserIntegration,
+    WatchlistEntry,
+)
+from app.audit import audit
 from app.services.apply import apply_to_job
-from app.services.matching import score_job
+from app.services.apply_alerts import emit_apply_alert
+from app.services.dedupe import canonical_key
+from app.services.health import record_source_run
+from app.services.integrations import load_config
+from app.services.matching import score_job_detailed
+from app.services.minor_safe import minor_blocked
 from app.services.notify import notify_user
 from app.services.pdf import generate_resume_pdf
-from app.services.storage import object_key_for, put_pdf
+from app.services.review import decide_route, is_manual_source, pdf_hash, quality_checks
+from app.services.storage import get_pdf, object_key_for, put_pdf
 from app.services.tailor import interview_prep_pack, resume_to_dict, tailor_resume
+from app.services.versions import create_version
+from app.sources.http import fixtures_enabled
 from app.sources.registry import all_sources
 
 
@@ -45,6 +63,9 @@ def prefs_dict(prefs: JobPreference | None) -> dict:
         "lever_companies": prefs.lever_companies or [],
         "ashby_boards": prefs.ashby_boards or [],
         "auto_apply": prefs.auto_apply,
+        "min_pay": prefs.min_pay or prefs.min_salary,
+        "pay_period": prefs.pay_period or "salary",
+        "job_types": prefs.job_types or [],
     }
 
 
@@ -54,10 +75,31 @@ def discover_for_user(db: Session, user: User) -> int:
     if not resume:
         return 0
     pref_data = prefs_dict(prefs)
+    watch = _watchlist_prefs(db, user.id)
+    for key, values in watch.items():
+        if values:
+            pref_data[key] = list(dict.fromkeys([*(pref_data.get(key) or []), *values]))
+    pref_data["keys"] = _user_keys(db, user.id)
     resume_data = resume_to_dict(resume, user)
+    if not resume.current_version_id:
+        create_version(db, user, resume, "Initial master resume")
     created = 0
+    seen_keys: set[str] = set()
+    mode = "fixture" if fixtures_enabled() else "live"
     for source in all_sources():
-        for discovered in source.fetch(pref_data):
+        found = 0
+        error = ""
+        try:
+            discovered_jobs = source.fetch(pref_data)
+        except Exception as exc:  # noqa: BLE001
+            discovered_jobs = []
+            error = str(exc)
+        for discovered in discovered_jobs:
+            found += 1
+            key = canonical_key(discovered.company, discovered.title, discovered.location, discovered.url)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
             job = (
                 db.query(Job)
                 .filter(Job.source == discovered.source, Job.external_id == discovered.external_id)
@@ -77,6 +119,8 @@ def discover_for_user(db: Session, user: User) -> int:
                     apply_url=discovered.apply_url,
                     description=discovered.description,
                     raw=discovered.raw,
+                    canonical_key=key,
+                    attribution=str((discovered.raw or {}).get("attribution") or ""),
                 )
                 db.add(job)
                 db.flush()
@@ -86,7 +130,15 @@ def discover_for_user(db: Session, user: User) -> int:
                 .one_or_none()
             )
             if existing:
-                continue  # duplicate-application guard
+                continue
+            dup = (
+                db.query(Application)
+                .join(Job, Application.job_id == Job.id)
+                .filter(Application.user_id == user.id, Job.canonical_key == key)
+                .first()
+            )
+            if dup:
+                continue
             job_data = {
                 "title": job.title,
                 "company": job.company,
@@ -96,23 +148,70 @@ def discover_for_user(db: Session, user: User) -> int:
                 "salary_max": job.salary_max,
                 "description": job.description,
                 "source": job.source,
+                "url": job.url,
+                "apply_url": job.apply_url,
             }
-            score, explanation = score_job(resume_data, pref_data, job_data)
+            blocked_minor = minor_blocked(job_data) if user.under_18 else ""
+            score, explanation, breakdown = score_job_detailed(resume_data, pref_data, job_data)
+            if blocked_minor:
+                breakdown = {**breakdown, "blocked": True, "skip_reason": blocked_minor, "score": 0}
+                score = 0
             app = Application(
                 user_id=user.id,
                 job_id=job.id,
                 status="queued",
                 match_score=score,
                 match_explanation=explanation,
+                match_breakdown=breakdown,
+                skip_reason=breakdown.get("skip_reason") or "",
+                master_version_id=resume.current_version_id or "",
             )
             db.add(app)
             db.flush()
             _event(db, app, "discovered", f"score={score}")
             created += 1
-            if score >= int(pref_data["match_threshold"]):
-                tailor_and_store(db, user, app, job, resume_data)
+            if breakdown.get("blocked"):
+                app.status = "rejected"
+                app.action_reason = breakdown.get("skip_reason") or "blocked"
+                continue
+            tailor_and_store(db, user, app, job, resume_data)
+        record_source_run(
+            db,
+            user_id=user.id,
+            source=source.name,
+            mode=mode if source.name != "fixture" else "fixture",
+            jobs_found=found,
+            error=error,
+            key_configured=bool((pref_data.get("keys") or {}).get(source.name)),
+        )
     db.commit()
     return created
+
+
+def _watchlist_prefs(db: Session, user_id: str) -> dict:
+    rows = db.query(WatchlistEntry).filter(WatchlistEntry.user_id == user_id).all()
+    out = {
+        "greenhouse_boards": [],
+        "lever_companies": [],
+        "ashby_boards": [],
+        "smartrecruiters_boards": [],
+    }
+    mapping = {
+        "greenhouse": "greenhouse_boards",
+        "lever": "lever_companies",
+        "ashby": "ashby_boards",
+        "smartrecruiters": "smartrecruiters_boards",
+    }
+    for row in rows:
+        key = mapping.get(row.source)
+        if key:
+            out[key].append(row.slug)
+    return out
+
+
+def _user_keys(db: Session, user_id: str) -> dict:
+    rows = db.query(UserIntegration).filter(UserIntegration.user_id == user_id).all()
+    return {row.provider: load_config(row) for row in rows}
 
 
 def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> None:
@@ -130,22 +229,62 @@ def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume
     try:
         put_pdf(key, pdf)
         app.pdf_object_key = key
+        app.pdf_sha256 = pdf_hash(pdf)
     except Exception as exc:  # noqa: BLE001
         app.status = "action_required"
         app.action_reason = f"PDF storage failed: {exc}"
         _event(db, app, "pdf_error", str(exc))
         return
     app.tailored_resume = tailored
+    app.cover_letter = tailored.get("cover_letter") or ""
+    app.qa_answers = tailored.get("qa_answers") or resume_data.get("behavioral_qa") or []
     app.interview_prep = interview_prep_pack(resume_data, job_data)
     _event(db, app, "tailored", key)
-    if user.review_queue_enabled:
+    failures = quality_checks(resume_data, tailored, job_data)
+    route, reason = decide_route(
+        mode=user.review_mode or "auto",
+        score=app.match_score,
+        threshold=user.auto_submit_threshold or 85,
+        review_floor=user.review_floor or 70,
+        failures=failures,
+        manual=is_manual_source(job_data),
+    )
+    if route == "auto":
+        app.approved_pdf_sha256 = app.pdf_sha256
+        app.approved_at = datetime.now(timezone.utc)
+        app.quality_notes = reason
+        app.status = "queued"
+        app.master_version_id = resume_data.get("master_version_id") or app.master_version_id
+        _event(db, app, "auto_approved", reason)
+        audit(
+            db,
+            "auto_approve",
+            reason,
+            user.id,
+            purpose="auto_approve",
+            application_id=app.id,
+            actor="system",
+        )
+        if user.mfa_enabled:
+            submit_application(db, user, app, commit=False)
+    elif route == "review":
         app.status = "action_required"
         app.action_reason = "quality_review"
-        app.quality_notes = "Review the tailored PDF before submit."
-        notify_user(db, user, "Application ready for review", f"{job.title} at {job.company} is waiting in the review queue.")
+        app.quality_notes = reason
+        emit_apply_alert(
+            db,
+            user,
+            "review_queue",
+            job_title=job.title,
+            company=job.company,
+            score=app.match_score,
+            reason=reason,
+        )
     else:
         app.status = "queued"
-        _event(db, app, "queued_for_apply", "review queue disabled")
+        app.skip_reason = reason
+        app.action_reason = reason
+        _event(db, app, "held", reason)
 
 
 def applications_today(db: Session, user_id: str) -> int:
@@ -157,29 +296,61 @@ def applications_today(db: Session, user_id: str) -> int:
     )
 
 
-def submit_application(db: Session, user: User, app: Application) -> Application:
+def approve_application(db: Session, user: User, app: Application, *, reason: str = "user approved") -> Application:
+    if not app.pdf_object_key:
+        app.status = "action_required"
+        app.action_reason = "missing pdf"
+        return app
+    pdf = get_pdf(app.pdf_object_key)
+    digest = pdf_hash(pdf)
+    app.pdf_sha256 = digest
+    app.approved_pdf_sha256 = digest
+    app.approved_at = datetime.now(timezone.utc)
+    app.quality_notes = reason
+    _event(db, app, "approved", reason)
+    submitted = submit_application(db, user, app, commit=False)
+    db.commit()
+    db.refresh(submitted)
+    return submitted
+
+
+def submit_application(db: Session, user: User, app: Application, commit: bool = True) -> Application:
     prefs = user.preferences or db.query(JobPreference).filter(JobPreference.user_id == user.id).one_or_none()
     cap = prefs.daily_apply_cap if prefs else 10
     if applications_today(db, user.id) >= cap:
         app.status = "action_required"
         app.action_reason = "daily_cap"
         _event(db, app, "daily_cap", f"cap={cap}")
-        db.commit()
+        if commit:
+            db.commit()
         return app
     if not user.mfa_enabled:
         app.status = "action_required"
         app.action_reason = "mfa_required"
-        db.commit()
+        if commit:
+            db.commit()
         return app
     job = app.job
     pdf = b""
     if app.pdf_object_key:
-        from app.services.storage import get_pdf
-
         try:
             pdf = get_pdf(app.pdf_object_key)
         except Exception:
             pdf = b""
+    digest = pdf_hash(pdf) if pdf else ""
+    if not app.approved_pdf_sha256 or app.approved_pdf_sha256 != digest:
+        app.status = "action_required"
+        app.action_reason = "approval required for this PDF"
+        _event(db, app, "approval_missing", digest)
+        if commit:
+            db.commit()
+        return app
+    if is_manual_source({"source": job.source, "url": job.url, "apply_url": job.apply_url}):
+        app.status = "action_required"
+        app.action_reason = "manual source requires agent or user submit"
+        if commit:
+            db.commit()
+        return app
     result = apply_to_job(
         {
             "source": job.source,
@@ -196,14 +367,33 @@ def submit_application(db: Session, user: User, app: Application) -> Application
         app.submitted_at = datetime.now(timezone.utc)
         app.action_reason = ""
         _event(db, app, "applied", result.reason)
-        notify_user(db, user, "Application submitted", f"Applied to {job.title} at {job.company}.")
+        audit(db, "submission", result.reason, user.id, purpose="submit", application_id=app.id, actor="worker")
+        emit_apply_alert(
+            db,
+            user,
+            "submit_success",
+            job_title=job.title,
+            company=job.company,
+            score=app.match_score,
+            materials_link=f"/api/applications/{app.id}/pdf/download",
+        )
     else:
         app.status = "action_required"
         app.action_reason = result.reason
         _event(db, app, "action_required", result.reason)
-        notify_user(db, user, "Action required", f"{job.title}: {result.reason}")
-    db.commit()
-    db.refresh(app)
+        event = "submit_failure" if "fail" in (result.reason or "").lower() else "action_required"
+        emit_apply_alert(
+            db,
+            user,
+            event,
+            job_title=job.title,
+            company=job.company,
+            score=app.match_score,
+            reason=result.reason,
+        )
+    if commit:
+        db.commit()
+        db.refresh(app)
     return app
 
 
@@ -220,6 +410,8 @@ def process_queued_applies(db: Session) -> int:
             .all()
         )
         for app in queued:
+            if not app.approved_pdf_sha256:
+                continue
             submit_application(db, user, app)
             n += 1
     return n

@@ -1,0 +1,12 @@
+{
+  "content": [
+    {
+      "id": "3001",
+      "name": "Senior Software Engineer",
+      "company": {"name": "Aether Propulsion"},
+      "location": {"city": "Remote", "remote": true},
+      "ref": "https://jobs.smartrecruiters.com/aether/3001",
+      "jobAd": {"sections": {"jobDescription": {"text": "python fastapi remote"}}}
+    }
+  ]
+}
