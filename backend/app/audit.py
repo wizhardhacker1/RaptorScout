@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog
+from app.models import AuditLog, new_id
 
 GENESIS = "0" * 64
 
@@ -53,6 +53,7 @@ def audit(
     last = db.query(AuditLog).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).first()
     prev = last.row_hash if last and last.row_hash else GENESIS
     row = AuditLog(
+        id=new_id(),
         user_id=user_id,
         action=action,
         detail=(detail or "")[:4000],
@@ -64,9 +65,9 @@ def audit(
         prev_hash=prev,
         created_at=datetime.now(timezone.utc),
     )
-    db.add(row)
-    db.flush()
+    # Hash before insert so the append-only trigger never needs an UPDATE.
     row.row_hash = row_digest(prev, row)
+    db.add(row)
     db.flush()
     return row
 
