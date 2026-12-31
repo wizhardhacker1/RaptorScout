@@ -99,7 +99,8 @@ check_prereqs() {
   fi
   command -v docker >/dev/null 2>&1 || die "Docker is required."
   docker compose version >/dev/null 2>&1 || die "The Docker Compose plugin is required."
-  if [[ "$UPDATE_FLAG" -eq 0 ]]; then
+  # A running install already owns 80/443. Check those ports only before a fresh install.
+  if [[ "$UPDATE_FLAG" -eq 0 && "$RESET_ADMIN" -eq 0 && ! -f "$ENV_FILE" ]]; then
     if port_busy 80; then
       die "Port 80 is already in use."
     fi
