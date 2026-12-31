@@ -141,11 +141,14 @@ def _summary(blob: str, provider) -> str:
     fallback = blob[:800]
     if provider is None:
         return fallback
-    raw = provider.complete(
-        "Write a short resume summary using only these interview answers. Do not add employers, dates, degrees, or licenses.\n"
-        + blob[:3000],
-        system="Return plain text only.",
-    )
+    try:
+        raw = provider.complete(
+            "Write a short resume summary using only these interview answers. Do not add employers, dates, degrees, or licenses.\n"
+            + blob[:3000],
+            system="Return plain text only.",
+        )
+    except Exception:
+        return fallback
     text = (raw or "").strip()
     if not text or text.startswith("{"):
         return fallback

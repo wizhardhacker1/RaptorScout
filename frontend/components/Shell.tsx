@@ -34,7 +34,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       else {
         setUser(u);
         if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
-        if (u.mfa_enabled && !u.onboarding_complete && pathname !== "/onboarding") router.replace("/onboarding");
+        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password"];
+        if (u.mfa_enabled && !u.onboarding_complete && !onboardingOpen.includes(pathname)) router.replace("/onboarding");
         if (u.role === "admin") {
           api<{ banner: string }>("/api/admin/ai-status")
             .then((status) => setAiBanner(status.banner || ""))
