@@ -13,7 +13,7 @@ CASES = {
 Experience
 Clinic Operations Lead | Northline Health | Austin, TX | Jan 2021 - Present
 - Built the daily intake board.
-Scheduling Analyst | Brightpath Clinics | 2019-2021
+Scheduling Analyst | Brightpath Clinics | Dallas, TX | 2019-2021
 - Maintained the appointment template.
 Education
 Bachelor's degree | State University | 2018
@@ -22,9 +22,9 @@ scheduling
 """,
     "company_first_numeric": """Jordan Hale
 Experience
-Northline Health | Clinic Operations Lead | 01/2020 - 03/2023
+Northline Health | Clinic Operations Lead | Austin, TX | 01/2020 - 03/2023
 - Built the daily intake board.
-Brightpath Clinics | Scheduling Analyst | 06/2018 - 12/2019
+Brightpath Clinics | Scheduling Analyst | Dallas, TX | 06/2018 - 12/2019
 - Maintained the appointment template.
 Education
 State University | Bachelor's degree | 2018
@@ -40,6 +40,7 @@ Jan 2021 - Present
 - Built the daily intake board.
 Scheduling Analyst
 Brightpath Clinics
+Dallas, TX
 March 2020 to Current
 - Maintained the appointment template.
 Education
@@ -62,12 +63,12 @@ Bachelor's degree, State University, 2018
 Skills
 scheduling
 """,
-    "season_and_tabs": "Jordan Hale\nExperience\nClinic Operations Lead\tNorthline Health\tSpring 2018\n- Built the daily intake board.\nScheduling Analyst\tBrightpath Clinics\t2019-2021\n- Maintained the appointment template.\nEducation\nBachelor's degree | State University | 2018\nSkills\nscheduling\n",
+    "season_and_tabs": "Jordan Hale\nExperience\nClinic Operations Lead\tNorthline Health\tSpring 2018\nAustin, TX\n- Built the daily intake board.\nScheduling Analyst\tBrightpath Clinics\t2019-2021\nDallas, TX\n- Maintained the appointment template.\nEducation\nBachelor's degree | State University | 2018\nSkills\nscheduling\n",
     "right_aligned_dates": """Jordan Hale
 Experience
-Clinic Operations Lead | Northline Health                    Jan 2021 - Present
+Clinic Operations Lead | Northline Health | Austin, TX                    Jan 2021 - Present
 - Built the daily intake board.
-Scheduling Analyst | Brightpath Clinics                      01/2019 - 12/2020
+Scheduling Analyst | Brightpath Clinics | Dallas, TX                      01/2019 - 12/2020
 - Maintained the appointment template.
 Education
 Bachelor's degree | State University | 2018
@@ -162,8 +163,8 @@ def build() -> None:
         ROOT / "docx_table.docx",
         ["Jordan Hale", "Experience"],
         [
-            ["Clinic Operations Lead", "Northline Health", "Jan 2021 - Present"],
-            ["Scheduling Analyst", "Brightpath Clinics", "01/2019 – 12/2020"],
+            ["Clinic Operations Lead", "Northline Health", "Austin, TX", "Jan 2021 - Present"],
+            ["Scheduling Analyst", "Brightpath Clinics", "Dallas, TX", "01/2019 – 12/2020"],
             ["Education", "Bachelor's degree", "State University"],
             ["Skills", "scheduling", ""],
         ],
@@ -173,9 +174,9 @@ def build() -> None:
         [
             "Jordan Hale",
             "Experience",
-            "Clinic Operations Lead | Northline Health | Spring 2018",
+            "Clinic Operations Lead | Northline Health | Austin, TX | Spring 2018",
             "- Built the daily intake board.",
-            "Scheduling Analyst | Brightpath Clinics | March 2020 to Current",
+            "Scheduling Analyst | Brightpath Clinics | Dallas, TX | March 2020 to Current",
             "- Maintained the appointment template.",
             "Education",
             "Bachelor's degree | State University | 2018",

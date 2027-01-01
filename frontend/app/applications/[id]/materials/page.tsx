@@ -57,6 +57,14 @@ export default function MaterialsPage() {
   const name = review?.account_name || resume.full_name || "Candidate";
   const contact = [review?.account_email || resume.email, resume.phone, resume.location].filter(Boolean).join(" · ");
   const source = review?.resume_source || resume.resume_source || "";
+  const summary = textFromHtml(resume.summary_html || "");
+  const skills = (resume.skills || []).filter((skill) => skill.trim());
+  const experience = (resume.experience || []).filter((item) => item.title || item.company || item.dates || (item.bullets || []).some((bullet) => bullet.trim()));
+  const projects = (resume.projects || []).filter((item) => item.name || (item.bullets || []).some((bullet) => bullet.trim()));
+  const certifications = (resume.certifications || []).filter((item) => item.trim());
+  const metrics = (resume.metrics || []).filter((metric) => metric.trim());
+  const education = (resume.education || []).filter((item) => item.school || item.degree || item.dates);
+  const coverLetter = (review?.cover_letter || "").trim();
 
   return (
     <Shell>
@@ -110,77 +118,105 @@ export default function MaterialsPage() {
             </header>
             <div className="h-1 bg-black" />
             <div className="px-8 py-8">
-              <h3 className="text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Summary</h3>
-              <p className="mt-3 text-sm leading-6">{textFromHtml(resume.summary_html || "") || "None listed."}</p>
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Skills</h3>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(resume.skills || []).map((skill) => (
-                  <span key={skill} className="rounded-full border border-black px-3 py-1 text-sm">{skill}</span>
-                ))}
-                {(resume.skills || []).length === 0 && <p className="text-sm">None listed.</p>}
-              </div>
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Experience</h3>
-              {(resume.experience || []).map((item, index) => (
-                <section key={`${item.title}-${index}`} className="mt-4">
-                  <div className="flex justify-between gap-4">
-                    <div>
-                      <p className="font-medium">{item.title}</p>
-                      <p className="text-sm text-neutral-700">{[item.company, item.location].filter(Boolean).join(" · ")}</p>
-                    </div>
-                    <p className="text-sm text-neutral-600 whitespace-nowrap">{item.dates}</p>
-                  </div>
-                  <ul className="mt-2 list-disc pl-5 text-sm leading-6">
-                    {(item.bullets || []).map((bullet) => (
-                      <li key={bullet}>{bullet}</li>
+              {summary && (
+                <>
+                  <h3 className="text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Summary</h3>
+                  <p className="mt-3 text-sm leading-6">{summary}</p>
+                </>
+              )}
+              {skills.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Skills</h3>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {skills.map((skill) => (
+                      <span key={skill} className="rounded-full border border-black px-3 py-1 text-sm">{skill}</span>
                     ))}
+                  </div>
+                </>
+              )}
+              {experience.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Experience</h3>
+                  {experience.map((item, index) => (
+                    <section key={`${item.title}-${index}`} className="mt-4">
+                      <div className="flex justify-between gap-4">
+                        <div>
+                          <p className="font-medium">{item.title}</p>
+                          <p className="text-sm text-neutral-700">{[item.company, item.location].filter(Boolean).join(" · ")}</p>
+                        </div>
+                        <p className="text-sm text-neutral-600 whitespace-nowrap">{item.dates}</p>
+                      </div>
+                      <ul className="mt-2 list-disc pl-5 text-sm leading-6">
+                        {(item.bullets || []).filter((bullet) => bullet.trim()).map((bullet) => (
+                          <li key={bullet}>{bullet}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </>
+              )}
+              {projects.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Projects</h3>
+                  {projects.map((item, index) => (
+                    <section key={`${item.name}-${index}`} className="mt-4">
+                      <p className="font-medium">{item.name}</p>
+                      <ul className="mt-2 list-disc pl-5 text-sm leading-6">
+                        {(item.bullets || []).filter((bullet) => bullet.trim()).map((bullet) => <li key={bullet}>{bullet}</li>)}
+                      </ul>
+                    </section>
+                  ))}
+                </>
+              )}
+              {certifications.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Certifications</h3>
+                  <p className="mt-3 text-sm">{certifications.join(" · ")}</p>
+                </>
+              )}
+              {metrics.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Selected results</h3>
+                  <ul className="mt-3 list-disc pl-5 text-sm leading-6">
+                    {metrics.map((metric) => <li key={metric}>{metric}</li>)}
                   </ul>
-                </section>
-              ))}
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Projects</h3>
-              {(resume.projects || []).map((item, index) => (
-                <section key={`${item.name}-${index}`} className="mt-4">
-                  <p className="font-medium">{item.name}</p>
-                  <ul className="mt-2 list-disc pl-5 text-sm leading-6">
-                    {(item.bullets || []).map((bullet) => <li key={bullet}>{bullet}</li>)}
-                  </ul>
-                </section>
-              ))}
-              {(resume.projects || []).length === 0 && <p className="mt-3 text-sm">None listed.</p>}
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Certifications</h3>
-              <p className="mt-3 text-sm">{(resume.certifications || []).join(" · ") || "None listed."}</p>
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Selected results</h3>
-              <ul className="mt-3 list-disc pl-5 text-sm leading-6">
-                {(resume.metrics || []).map((metric) => <li key={metric}>{metric}</li>)}
-              </ul>
-              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Education</h3>
-              {(resume.education || []).map((item, index) => (
-                <div key={`${item.school}-${index}`} className="mt-3 flex justify-between gap-4 text-sm">
-                  <p>
-                    <span className="font-medium">{item.school || item.degree}</span>
-                    {item.school && item.degree ? ` · ${item.degree}` : ""}
-                  </p>
-                  <p className="text-neutral-600 whitespace-nowrap">{item.dates}</p>
-                </div>
-              ))}
+                </>
+              )}
+              {education.length > 0 && (
+                <>
+                  <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Education</h3>
+                  {education.map((item, index) => (
+                    <div key={`${item.school}-${index}`} className="mt-3 flex justify-between gap-4 text-sm">
+                      <p>
+                        <span className="font-medium">{item.school || item.degree}</span>
+                        {item.school && item.degree ? ` · ${item.degree}` : ""}
+                      </p>
+                      <p className="text-neutral-600 whitespace-nowrap">{item.dates}</p>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </article>
-          <article className="bg-white text-black overflow-visible">
-            <header className="bg-black text-white px-8 py-6">
-              <h2 className="text-3xl tracking-tight">{name}</h2>
-              <p className="mt-1 text-sm text-neutral-200">{contact}</p>
-            </header>
-            <div className="h-1 bg-black" />
-            <div className="px-8 py-8">
-              <p className="text-sm">{review.job.company} · {review.job.title}</p>
-              <p className="mt-6 text-sm leading-6">Dear {review.job.company} hiring team,</p>
-              <p className="mt-4 text-sm leading-6 whitespace-pre-wrap">{review.cover_letter || "No cover letter text was generated."}</p>
-              <p className="mt-6 text-sm leading-6">
-                Sincerely,
-                <br />
-                {name}
-              </p>
-            </div>
-          </article>
+          {coverLetter && (
+            <article className="bg-white text-black overflow-visible">
+              <header className="bg-black text-white px-8 py-6">
+                <h2 className="text-3xl tracking-tight">{name}</h2>
+                <p className="mt-1 text-sm text-neutral-200">{contact}</p>
+              </header>
+              <div className="h-1 bg-black" />
+              <div className="px-8 py-8">
+                <p className="text-sm">{review.job.company} · {review.job.title}</p>
+                <p className="mt-6 text-sm leading-6">Dear {review.job.company} hiring team,</p>
+                <p className="mt-4 text-sm leading-6 whitespace-pre-wrap">{coverLetter}</p>
+                <p className="mt-6 text-sm leading-6">
+                  Sincerely,
+                  <br />
+                  {name}
+                </p>
+              </div>
+            </article>
+          )}
         </div>
       )}
     </Shell>

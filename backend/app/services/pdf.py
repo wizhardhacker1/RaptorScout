@@ -25,17 +25,20 @@ def render_cover_letter_html(resume: dict[str, Any], job: dict[str, Any] | None,
     title = escape(sanitize_text((job or {}).get("title") or "", 200))
     paragraphs = [escape(sanitize_text(part, 1200)) for part in re_split_paragraphs(letter)]
     body = "".join(f"<p>{part}</p>" for part in paragraphs if part)
+    if not body:
+        return ""
     greeting = f"Dear {company} hiring team," if company else "Dear hiring team,"
     role = f" I am writing to apply for the {title} role." if title else ""
+    meta = f"{company}{(' · ' + title) if title else ''}"
     return f"""
   <section class="letter">
     <header class="band">
       <h1>{name}</h1>
       <p class="contact">{contact}</p>
     </header>
-    <p class="letter-meta">{company}{(' · ' + title) if title else ''}</p>
+    {f'<p class="letter-meta">{meta}</p>' if meta.strip(' ·') else ''}
     <p>{greeting}{role}</p>
-    {body or '<p>No cover letter text was generated.</p>'}
+    {body}
     <p>Sincerely,<br/>{name}</p>
   </section>
 """
@@ -67,7 +70,9 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
 
     exp_html = []
     for item in resume.get("experience") or []:
-        bullets = item.get("bullets") or []
+        bullets = [bullet for bullet in (item.get("bullets") or []) if str(bullet).strip()]
+        if not any(str(item.get(key) or "").strip() for key in ("title", "company", "location", "dates")) and not bullets:
+            continue
         exp_html.append(
             "<section class='role'>"
             "<table class='role-head'><tr>"
@@ -81,6 +86,8 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
 
     edu_html = []
     for item in resume.get("education") or []:
+        if not any(str(item.get(key) or "").strip() for key in ("school", "degree", "dates")):
+            continue
         edu_html.append(
             "<table class='role-head'><tr>"
             f"<td><strong>{escape(sanitize_text(item.get('school') or item.get('degree') or '', 200))}</strong>"
@@ -89,12 +96,46 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
             "</tr></table>"
         )
 
-    chips = "".join(
-        f"<span class='chip'>{escape(sanitize_text(skill, 80))}</span>" for skill in (resume.get("skills") or [])
-    )
-    metrics = _li(resume.get("metrics") or [])
+    skills = [skill for skill in (resume.get("skills") or []) if str(skill).strip()]
+    chips = "".join(f"<span class='chip'>{escape(sanitize_text(skill, 80))}</span>" for skill in skills)
+    metrics = _li([item for item in (resume.get("metrics") or []) if str(item).strip()])
+    projects = [
+        item
+        for item in (resume.get("projects") or [])
+        if str(item.get("name") or "").strip() or any(str(bullet).strip() for bullet in (item.get("bullets") or []))
+    ]
+    certifications = [item for item in (resume.get("certifications") or []) if str(item).strip()]
     letter = sanitize_text(resume.get("cover_letter") or "", 4000)
     letter_html = render_cover_letter_html(resume, job, letter) if letter else ""
+    sections = []
+    if summary.strip():
+        sections.append(f"<h2>Summary</h2><div>{summary}</div>")
+    if chips:
+        sections.append(f"<h2>Skills</h2><p>{chips}</p>")
+    if exp_html:
+        sections.append("<h2>Experience</h2>" + "".join(exp_html))
+    if projects:
+        sections.append(
+            "<h2>Projects</h2>"
+            + "".join(
+                "<section class='role'><h3>"
+                + escape(sanitize_text(item.get("name") or "", 200))
+                + "</h3><ul>"
+                + _li(item.get("bullets") or [])
+                + "</ul></section>"
+                for item in projects
+            )
+        )
+    if edu_html:
+        sections.append("<h2>Education</h2>" + "".join(edu_html))
+    if certifications:
+        sections.append(
+            "<h2>Certifications</h2><p>"
+            + ", ".join(escape(sanitize_text(item, 160)) for item in certifications)
+            + "</p>"
+        )
+    if metrics:
+        sections.append(f"<h2>Selected results</h2><ul>{metrics}</ul>")
     return f"""<!doctype html>
 <html>
 <head>
@@ -136,24 +177,7 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
   <div class="wrap">
   {target}
   {f'<p class="source">Source: {source}</p>' if source else ''}
-  <h2>Summary</h2>
-  <div>{summary}</div>
-  <h2>Skills</h2>
-  <p>{chips or 'None listed.'}</p>
-  <h2>Experience</h2>
-  {''.join(exp_html) or '<p>None listed.</p>'}
-  <h2>Projects</h2>
-  {''.join(
-      "<section class='role'><h3>" + escape(sanitize_text(item.get('name') or '', 200)) + "</h3><ul>"
-      + _li(item.get('bullets') or []) + "</ul></section>"
-      for item in (resume.get('projects') or [])
-  ) or '<p>None listed.</p>'}
-  <h2>Education</h2>
-  {''.join(edu_html) or '<p>None listed.</p>'}
-  <h2>Certifications</h2>
-  <p>{", ".join(escape(sanitize_text(item, 160)) for item in (resume.get("certifications") or [])) or "None listed."}</p>
-  <h2>Selected results</h2>
-  <ul>{metrics or '<li>None listed.</li>'}</ul>
+  {''.join(sections)}
   </div>
   {letter_html}
 </body>

@@ -1,64 +1,66 @@
-from pathlib import Path
-
 from app.services.resume_parse import parse_resume_bytes, profile_from_text
 from tests.build_format_resumes import ROOT, build
 
-EXPECTED = [
-    {"company": "Northline Health", "title": "Clinic Operations Lead"},
-    {"company": "Brightpath Clinics", "title": "Scheduling Analyst"},
-]
-
-FILES = [
-    "title_first_pipes.pdf",
-    "company_first_numeric.pdf",
-    "separate_lines.pdf",
-    "dash_comma_location.pdf",
-    "season_and_tabs.pdf",
-    "right_aligned_dates.pdf",
-    "two_column.pdf",
-    "docx_table.docx",
-    "docx_season.docx",
-]
+FILES = {
+    "title_first_pipes.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "2019-2021"},
+    ],
+    "company_first_numeric.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "01/2020 - 03/2023"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "06/2018 - 12/2019"},
+    ],
+    "separate_lines.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "March 2020 to Current"},
+    ],
+    "dash_comma_location.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "2019-2021"},
+    ],
+    "season_and_tabs.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Spring 2018"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "2019-2021"},
+    ],
+    "right_aligned_dates.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "01/2019 - 12/2020"},
+    ],
+    "two_column.pdf": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "2019-2021"},
+    ],
+    "docx_table.docx": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Jan 2021 - Present"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "01/2019"},
+    ],
+    "docx_season.docx": [
+        {"company": "Northline Health", "title": "Clinic Operations Lead", "location": "Austin, TX", "dates": "Spring 2018"},
+        {"company": "Brightpath Clinics", "title": "Scheduling Analyst", "location": "Dallas, TX", "dates": "March 2020 to Current"},
+    ],
+}
 
 
 def setup_module():
     build()
 
 
-def _assert_roles(profile: dict, filename: str) -> None:
-    experience = profile.get("experience") or []
-    assert len(experience) >= 2, (filename, experience)
-    for expected in EXPECTED:
-        match = next(
-            (
-                item
-                for item in experience
-                if expected["company"] in (item.get("company") or "") and expected["title"] in (item.get("title") or "")
-            ),
-            None,
-        )
-        assert match, (filename, expected, experience)
-        assert match.get("dates"), (filename, match)
-
-
-def test_formatted_resumes_keep_company_title_and_dates():
-    for filename in FILES:
+def test_formatted_resumes_keep_company_title_location_and_dates():
+    assert len(FILES) >= 8
+    for filename, expected_roles in FILES.items():
         path = ROOT / filename
-        text = parse_resume_bytes(filename, path.read_bytes())
-        _assert_roles(profile_from_text(text), filename)
-
-
-def test_date_formats_are_preserved():
-    text = parse_resume_bytes("company_first_numeric.pdf", (ROOT / "company_first_numeric.pdf").read_bytes())
-    profile = profile_from_text(text)
-    dates = " ".join(item.get("dates") or "" for item in profile["experience"])
-    assert "01/2020" in dates
-    assert "03/2023" in dates
-    table = profile_from_text(parse_resume_bytes("docx_table.docx", (ROOT / "docx_table.docx").read_bytes()))
-    table_dates = " ".join(item.get("dates") or "" for item in table["experience"])
-    assert "01/2019" in table_dates
-    assert "12/2020" in table_dates
-    season = profile_from_text(parse_resume_bytes("docx_season.docx", (ROOT / "docx_season.docx").read_bytes()))
-    season_dates = " ".join(item.get("dates") or "" for item in season["experience"])
-    assert "Spring 2018" in season_dates
-    assert "March 2020 to Current" in season_dates or "Current" in season_dates
+        profile = profile_from_text(parse_resume_bytes(filename, path.read_bytes()))
+        experience = profile.get("experience") or []
+        assert len(experience) >= 2, (filename, experience)
+        for expected in expected_roles:
+            match = next(
+                (
+                    item
+                    for item in experience
+                    if expected["company"] in (item.get("company") or "") and expected["title"] in (item.get("title") or "")
+                ),
+                None,
+            )
+            assert match, (filename, expected, experience)
+            assert expected["location"] in (match.get("location") or ""), (filename, match)
+            assert expected["dates"] in (match.get("dates") or ""), (filename, match)

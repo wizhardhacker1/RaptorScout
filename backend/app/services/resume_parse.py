@@ -154,6 +154,17 @@ _COMPANY_WORDS = re.compile(
     re.I,
 )
 _LOCATION = re.compile(r"^[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}$")
+_TRAILING_LOCATION = re.compile(r"^(?P<body>.+?),\s*(?P<location>[A-Z][A-Za-z .'-]+,\s*[A-Z]{2})$")
+
+
+def _peel_location(value: str) -> tuple[str, str]:
+    text = (value or "").strip()
+    if _LOCATION.match(text):
+        return "", text
+    match = _TRAILING_LOCATION.match(text)
+    if match:
+        return match.group("body").strip(" ,"), match.group("location").strip()
+    return text, ""
 
 
 def _lines(text: str) -> list[str]:
@@ -309,11 +320,17 @@ def _split_role(body: str) -> tuple[str, str, str]:
         left, right = re.split(r"\sat\s", text, maxsplit=1, flags=re.I)
         return left.strip()[:200], right.strip()[:200], ""
     parts = [part.strip() for part in re.split(r"\s*[|\t]\s*|\s+[-–—]\s+", text) if part.strip()]
-    if len(parts) == 1 and "," in text:
+    if len(parts) == 1 and "," in text and not _TRAILING_LOCATION.match(text):
         parts = [part.strip() for part in text.split(",") if part.strip()]
     location = ""
-    if parts and _LOCATION.match(parts[-1]):
-        location = parts.pop()[:120]
+    peeled = []
+    for part in parts:
+        body, found = _peel_location(part)
+        if found and not location:
+            location = found[:120]
+        if body:
+            peeled.append(body)
+    parts = peeled
     if not parts:
         return "", "", location
     if len(parts) == 1:

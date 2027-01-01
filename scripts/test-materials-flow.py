@@ -79,6 +79,11 @@ def main() -> int:
         if page.locator("text=Replace with upload").count():
             page.click("text=Replace with upload")
             page.wait_for_timeout(1000)
+        builder = page.inner_text("body")
+        if "Northline Health" not in builder or "Brightpath Clinics" not in builder:
+            fail("builder did not show parsed companies")
+        if os.environ.get("MATERIALS_REQUIRE_LIVE") == "1" and ("Mock AI" in builder or "AI error" in builder or "Used basic parsing" in builder):
+            fail("builder did not complete the live provider path")
         page.fill('input[placeholder="Headline"]', "Clinic Operations Lead")
         page.get_by_role("button", name="Save resume", exact=True).click()
         page.wait_for_timeout(1500)
@@ -95,6 +100,10 @@ def main() -> int:
                 fail(f"materials viewer missing {fact}")
         if "Generated from resume version" not in body:
             fail("materials viewer missing resume version label")
+        if "Selected results" in body or "None listed." in body:
+            fail("materials viewer rendered an empty section")
+        if os.environ.get("MATERIALS_REQUIRE_LIVE") == "1" and ("Mock AI" in body or "AI error" in body or "Used basic parsing" in body):
+            fail("live provider path did not complete cleanly")
         pdf_url = page.locator('a[href*="/pdf/download"]').get_attribute("href")
         pdf_bytes = page.request.get(f"{BASE}{pdf_url}").body()
         pdf_text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
