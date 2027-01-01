@@ -7,6 +7,22 @@ import zipfile
 MAX_BYTES = 2_000_000
 MACRO_MARKERS = ("vbaproject", "macros", "vba", "oleobject")
 
+DEGREE_PATTERNS = (
+    ("Doctorate", re.compile(r"\b(ph\.?d|doctorate|doctoral|ed\.?d)\b", re.I)),
+    ("Professional degree", re.compile(r"\b(j\.?d|m\.?d|d\.?o|pharm\.?d|professional degree)\b", re.I)),
+    ("Master's degree", re.compile(r"\b(master'?s|m\.?s\.?|m\.?a\.?|mba|m\.?eng)\b", re.I)),
+    ("Bachelor's degree", re.compile(r"\b(bachelor'?s|b\.?s\.?|b\.?a\.?|b\.?eng)\b", re.I)),
+    ("Associate's degree", re.compile(r"\b(associate'?s|a\.?a\.?|a\.?s\.?|a\.?a\.?s\.?)\b", re.I)),
+    ("Certificate", re.compile(r"\b(certificate|certification)\b", re.I)),
+    ("High school / GED", re.compile(r"\b(high school|ged)\b", re.I)),
+)
+
+SKILL_WORDS = (
+    "python", "javascript", "typescript", "java", "sql", "postgresql", "react", "fastapi",
+    "docker", "aws", "linux", "excel", "communication", "customer service", "project management",
+    "nursing", "patient care", "teaching", "sales", "accounting", "writing", "copywriting",
+)
+
 
 class ResumeParseError(ValueError):
     pass
@@ -66,7 +82,7 @@ def parse_resume_isolated(filename: str, data: bytes) -> str:
                 raise ResumeParseError("resume parse exceeded resource limits")
             raise ResumeParseError(detail[:200])
         text = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
-        if not text:
+        if not text or not looks_like_resume_text(text):
             raise ResumeParseError("no extractable text")
         return text[:20000]
     finally:
@@ -80,10 +96,49 @@ def parse_resume_bytes(filename: str, data: bytes) -> str:
         raise ResumeParseError("file exceeds size limit")
     name = (filename or "").lower()
     if name.endswith(".docx"):
-        return _parse_docx(data)
-    if name.endswith(".pdf") or data.startswith(b"%PDF"):
-        return _parse_pdf(data)
-    raise ResumeParseError("only PDF and DOCX resumes are accepted")
+        text = _parse_docx(data)
+    elif name.endswith(".pdf") or data.startswith(b"%PDF"):
+        text = _parse_pdf(data)
+    else:
+        raise ResumeParseError("only PDF and DOCX resumes are accepted")
+    if not looks_like_resume_text(text):
+        raise ResumeParseError("Could not extract readable text from this file. Scanned image resumes need a text PDF or DOCX.")
+    return text[:20000]
+
+
+def looks_like_resume_text(text: str) -> bool:
+    sample = (text or "").strip()
+    if len(sample) < 20:
+        return False
+    letters = sum(ch.isalpha() for ch in sample)
+    if letters < 12 or letters / max(len(sample), 1) < 0.45:
+        return False
+    if "\x00" in sample or sample.startswith("%PDF"):
+        return False
+    return True
+
+
+def skills_from_text(text: str) -> list[str]:
+    found: list[str] = []
+    lower = text.lower()
+    section = re.search(r"skills\s*[:\-]\s*(.+)", text, re.I)
+    if section:
+        for part in re.split(r"[,;/|]", section.group(1)):
+            skill = part.strip(" .")
+            if 1 < len(skill) < 40 and skill.lower() not in {item.lower() for item in found}:
+                found.append(skill)
+    for word in SKILL_WORDS:
+        if re.search(rf"\b{re.escape(word)}\b", lower) and word not in {item.lower() for item in found}:
+            found.append(word)
+    return found[:24]
+
+
+def education_from_text(text: str) -> list[dict[str, str]]:
+    normalized = text.replace("\u2019", "'").replace("\u2018", "'")
+    for label, pattern in DEGREE_PATTERNS:
+        if pattern.search(normalized):
+            return [{"school": "", "degree": label, "dates": ""}]
+    return []
 
 
 def _parse_docx(data: bytes) -> str:
@@ -104,9 +159,20 @@ def _parse_docx(data: bytes) -> str:
 def _parse_pdf(data: bytes) -> str:
     if b"/JavaScript" in data or b"/JS" in data or b"/Launch" in data or b"/EmbeddedFile" in data:
         raise ResumeParseError("PDF contains active content")
-    chunks = re.findall(rb"\((?:\\.|[^\\)]){2,}\)", data)
-    text = " ".join(chunk[1:-1].decode("latin-1", errors="ignore") for chunk in chunks)
-    text = re.sub(r"\s+", " ", text).strip()
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise ResumeParseError("PDF parser is unavailable") from exc
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            raise ResumeParseError("encrypted PDFs are not accepted")
+        pages = [(page.extract_text() or "") for page in reader.pages[:8]]
+    except ResumeParseError:
+        raise
+    except Exception as exc:
+        raise ResumeParseError("Could not read this PDF") from exc
+    text = re.sub(r"\s+", " ", " ".join(pages)).strip()
     if not text:
-        raise ResumeParseError("no extractable text")
+        raise ResumeParseError("Could not extract readable text from this file. Scanned image resumes need a text PDF or DOCX.")
     return text[:20000]

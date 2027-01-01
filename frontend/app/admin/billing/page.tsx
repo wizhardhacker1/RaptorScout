@@ -78,20 +78,38 @@ export default function AdminBillingPage() {
   return (
     <Shell>
       <h1 className="font-display text-4xl">Billing</h1>
-      {settings && <p className="mt-3 text-sm text-mute">{settings.summary}</p>}
-      {settings?.future_note && <p className="mt-2 text-sm text-mute">{settings.future_note}</p>}
+      <div className="panel mt-6 p-5 space-y-2">
+        <h2 className="text-xl">Pay-after-hire setup</h2>
+        <p className="text-sm text-mute">{settings?.summary || "Load the current fee and payment details."}</p>
+        {settings?.future_note && <p className="text-sm text-mute">{settings.future_note}</p>}
+        <p className="text-sm text-mute">Set the fee, then add Venmo or Zelle so hired users know where to pay. Invoices are created after a hire.</p>
+      </div>
       {settings?.staff_role === "admin" && (
         <form onSubmit={save} className="panel mt-6 p-4 grid grid-cols-2 gap-3">
-          <select name="fee_type" defaultValue={settings.fee_type || "flat"} className="px-3 py-2">
-            <option value="flat">Flat fee</option>
-            <option value="percent">Percent of first-month salary</option>
-          </select>
-          <input name="fee_flat" type="number" step="0.01" placeholder="Flat fee dollars" defaultValue={settings.fee_flat_cents ? settings.fee_flat_cents / 100 : ""} className="px-3 py-2" />
-          <input name="fee_percent" type="number" placeholder="Percent" defaultValue={settings.fee_percent || ""} className="px-3 py-2" />
-          <input name="grace_days" type="number" defaultValue={settings.grace_days || 30} className="px-3 py-2" />
-          <input name="installment_count" type="number" placeholder="Optional installments" defaultValue={settings.installment_count || ""} className="px-3 py-2" />
-          <input name="venmo_handle" placeholder="Venmo handle" defaultValue={settings.venmo_handle} className="px-3 py-2" />
-          <input name="zelle_destination" placeholder="Zelle email or phone" defaultValue={settings.zelle_destination} className="px-3 py-2 col-span-2" />
+          <label className="text-sm text-mute">Fee type
+            <select name="fee_type" defaultValue={settings.fee_type || "flat"} className="mt-1 block w-full px-3 py-2">
+              <option value="flat">Flat fee</option>
+              <option value="percent">Percent of first-month salary</option>
+            </select>
+          </label>
+          <label className="text-sm text-mute">Flat fee in dollars
+            <input name="fee_flat" type="number" step="0.01" defaultValue={settings.fee_flat_cents ? settings.fee_flat_cents / 100 : ""} className="mt-1 block w-full px-3 py-2" />
+          </label>
+          <label className="text-sm text-mute">Percent of first-month salary
+            <input name="fee_percent" type="number" defaultValue={settings.fee_percent || ""} className="mt-1 block w-full px-3 py-2" />
+          </label>
+          <label className="text-sm text-mute">Grace days
+            <input name="grace_days" type="number" defaultValue={settings.grace_days || 30} className="mt-1 block w-full px-3 py-2" />
+          </label>
+          <label className="text-sm text-mute">Installments
+            <input name="installment_count" type="number" placeholder="Optional" defaultValue={settings.installment_count || ""} className="mt-1 block w-full px-3 py-2" />
+          </label>
+          <label className="text-sm text-mute">Venmo handle
+            <input name="venmo_handle" defaultValue={settings.venmo_handle} className="mt-1 block w-full px-3 py-2" />
+          </label>
+          <label className="text-sm text-mute col-span-2">Zelle email or phone
+            <input name="zelle_destination" defaultValue={settings.zelle_destination} className="mt-1 block w-full px-3 py-2" />
+          </label>
           <button className="col-span-2 rounded-full bg-ink text-bg py-2">Save billing settings</button>
         </form>
       )}

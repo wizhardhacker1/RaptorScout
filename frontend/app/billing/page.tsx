@@ -58,7 +58,16 @@ export default function BillingPage() {
   return (
     <Shell>
       <h1 className="font-display text-4xl">Billing</h1>
-      {data && <p className="mt-4 text-sm text-mute">{data.terms.summary}</p>}
+      <div className="panel mt-6 p-5 space-y-2">
+        <h2 className="text-xl">Pay after you are hired</h2>
+        <p className="text-sm text-mute">
+          {data?.terms.enabled
+            ? data.terms.summary
+            : "Billing is off. You will not be invoiced unless the operator turns it on and you accept the terms."}
+        </p>
+        {data?.terms.future_note && <p className="text-sm text-mute">{data.terms.future_note}</p>}
+        <p className="text-sm text-mute">An invoice appears only after a hire is recorded. Pay with the Venmo or Zelle details on that invoice, then mark the payment as sent.</p>
+      </div>
       {data?.warning && <p className="mt-3 text-sm">{data.warning}</p>}
       {data?.terms.enabled && !data.accepted && (
         <button onClick={accept} className="mt-4 rounded-full bg-ink text-bg px-4 py-2 text-sm">

@@ -69,7 +69,9 @@ def edit_review(
         app.cover_letter = payload.cover_letter
     if payload.qa_answers is not None:
         app.qa_answers = payload.qa_answers
-    pdf = generate_resume_pdf(app.tailored_resume or {}, {"title": app.job.title, "company": app.job.company})
+    materials = dict(app.tailored_resume or {})
+    materials["cover_letter"] = app.cover_letter or materials.get("cover_letter") or ""
+    pdf = generate_resume_pdf(materials, {"title": app.job.title, "company": app.job.company})
     put_pdf(object_key_for(user.id, app.id), pdf)
     app.pdf_object_key = object_key_for(user.id, app.id)
     app.pdf_sha256 = pdf_hash(pdf)

@@ -50,6 +50,57 @@ class MockLLMProvider:
         return json.dumps({"text": "ok", "seed": seed})
 
 
+PROVIDER_DEFAULTS = {
+    "xai": {"base_url": "https://api.x.ai/v1", "model": "grok-4-1-fast-non-reasoning"},
+    "openai": {"base_url": "https://api.openai.com/v1", "model": "gpt-4.1-mini"},
+    "anthropic": {"base_url": "https://api.anthropic.com", "model": "claude-sonnet-4-5"},
+    "openai_compat": {"base_url": "", "model": ""},
+}
+
+
+def resolve_llm_config(config: dict) -> tuple[str, str, str, str]:
+    provider = str(config.get("provider") or "xai")
+    if provider not in PROVIDER_DEFAULTS:
+        provider = "xai"
+    defaults = PROVIDER_DEFAULTS[provider]
+    base = str(config.get("base_url") or defaults["base_url"])
+    model = str(config.get("model") or defaults["model"])
+    key = str(config.get("api_key") or "")
+    return provider, base, model, key
+
+
+class AnthropicProvider:
+    name = "anthropic"
+
+    def __init__(self, base_url: str, api_key: str, model: str):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.model = model
+
+    def complete(self, prompt: str, *, system: str = "") -> str:
+        settings = get_settings()
+        if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+            raise RuntimeError("real LLM calls are disabled in test/CI")
+        validate_public_url(self.base_url + "/v1/messages")
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": 800,
+            "system": system or "You are a precise career writing assistant.",
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        headers = {
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+            "Content-Type": "application/json",
+        }
+        with httpx.Client(timeout=30.0) as client:
+            resp = client.post(self.base_url + "/v1/messages", json=payload, headers=headers)
+            resp.raise_for_status()
+            data = resp.json()
+        parts = data.get("content") or []
+        return "".join(part.get("text") or "" for part in parts if isinstance(part, dict))
+
+
 class OpenAICompatProvider:
     name = "openai_compat"
 
@@ -93,14 +144,14 @@ def provider_for_user(db, user_id: str) -> LLMProvider:
         .one_or_none()
     )
     config = load_config(row) if row else {}
-    api_key = str(config.get("api_key") or "")
-    if api_key:
-        base = str(config.get("base_url") or settings.llm_base_url)
-        model = str(config.get("model") or settings.llm_model)
+    provider, base, model, api_key = resolve_llm_config(config)
+    if api_key and base and model:
         try:
             validate_public_url(base)
         except SSRFError:
             return get_llm_provider()
+        if provider == "anthropic":
+            return AnthropicProvider(base, api_key, model)
         return OpenAICompatProvider(base, api_key, model)
     return get_llm_provider()
 

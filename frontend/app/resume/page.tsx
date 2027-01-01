@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { DEGREE_OPTIONS } from "@/lib/degrees";
 
 type Resume = {
   headline: string;
@@ -116,11 +117,17 @@ export default function ResumePage() {
                 education[idx] = { ...item, school: e.target.value };
                 setResume({ ...resume, education });
               }} />
-              <input className="px-3 py-2" value={item.degree} placeholder="Degree" onChange={(e) => {
+              <select className="px-3 py-2" value={item.degree} onChange={(e) => {
                 const education = [...resume.education];
                 education[idx] = { ...item, degree: e.target.value };
                 setResume({ ...resume, education });
-              }} />
+              }}>
+                <option value="">Degree</option>
+                {DEGREE_OPTIONS.map((degree) => (
+                  <option key={degree}>{degree}</option>
+                ))}
+                {item.degree && !DEGREE_OPTIONS.includes(item.degree) && <option>{item.degree}</option>}
+              </select>
               <input className="px-3 py-2" value={item.dates} placeholder="Dates" onChange={(e) => {
                 const education = [...resume.education];
                 education[idx] = { ...item, dates: e.target.value };

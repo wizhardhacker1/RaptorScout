@@ -1,0 +1,51 @@
+# Getting started
+
+SierraX-RaptorScout finds roles, prepares application materials, and waits for your approval before anything is submitted.
+
+## First login
+
+1. Register or sign in.
+2. If an admin gave you a temporary password, change it before continuing.
+3. Set up multi-factor authentication. Onboarding stays locked until MFA is on.
+
+## Onboarding
+
+1. Upload a text PDF or DOCX resume, or fill in the profile questions.
+2. Confirm the draft. The draft uses only text extracted from the file. A scanned image PDF is rejected with an error.
+3. Pick target roles, then save location, work type, and application limits.
+4. Discovery can run after onboarding. You can also start it later from Applications.
+
+## Resume upload
+
+The file is parsed in a separate process with time and memory limits. Readable text becomes the draft headline, summary, skills, and education when those facts are present. Binary or unreadable output is not stored.
+
+## Integrations
+
+Open Integrations and choose a service. Each card lists only the fields that service uses. Secrets are encrypted and are not shown again. Use Test connection after saving.
+
+## AI setup
+
+AI is the first card on Integrations. It powers resume drafting, job-match explanations, tailored materials, and suggested answers. Pick a provider, paste the key, choose a model, save, then press Test.
+
+- xAI is the default. The default model is `grok-4-1-fast-non-reasoning`.
+- OpenAI and Anthropic use their own keys and model lists.
+- A generic OpenAI-compatible endpoint needs the HTTPS base URL as well as the key and model.
+- Bring your own agent uses an agent token from the same AI card. The token is shown once.
+
+In development and CI, Test uses a mock and does not call a paid model or spend tokens. A live test asks the provider for its model list and does not send a completion. The key is encrypted and is never shown again.
+
+Status reads Connected, Not configured, or Error with the reason from the last test.
+
+Job boards such as Adzuna need their own credentials. SMTP needs host, port, security, and a from address. Username and password are optional.
+
+## Discover jobs and approve submissions
+
+Applications shows match scores. Some roles wait in Action Required for quality review. Open the card, read the materials, and approve only when the resume and cover letter match your record.
+
+## Pipeline statuses
+
+Queued, Submitted, Viewed, Action Required, Interview, Offer, Hired, Rejected, and Withdrawn. Status changes follow that order. Hired is available after Offer.
+
+## Billing
+
+If the operator turns billing on, you accept the pay-after-hire terms during onboarding. An invoice is created after a hire is recorded. Pay with the Venmo or Zelle details on the invoice, then mark the payment as sent.

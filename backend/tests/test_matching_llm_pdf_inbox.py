@@ -71,8 +71,11 @@ def test_pdf_html_has_no_weasyprint_and_blocks_remote_assets():
     from app.services.pdf import render_resume_html
     from app.services.pdf_chromium import _allow_request
 
-    html = render_resume_html({**RESUME, "summary_html": "<p>Safe</p><img src='https://evil.example/x.png'>"}, JOB)
+    html = render_resume_html({**RESUME, "summary_html": "<p>Safe</p><img src='https://evil.example/x.png'>", "cover_letter": "I build reliable systems."}, JOB)
     assert "weasyprint" not in html.lower()
+    assert "Cover" not in html or "Dear" in html
+    assert "Dear" in html
+    assert "Experience" in html
     assert _allow_request("data:image/png;base64,aaa")
     assert not _allow_request("https://evil.example/x.png")
     assert not _allow_request("http://127.0.0.1/")

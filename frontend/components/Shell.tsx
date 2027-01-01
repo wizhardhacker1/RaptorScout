@@ -22,6 +22,7 @@ const NAV = [
   { href: "/billing", label: "Billing" },
   { href: "/analytics", label: "Analytics" },
   { href: "/review", label: "Review" },
+  { href: "/docs", label: "Docs" },
 ];
 
 const ADMIN_NAV = { href: "/system", label: "System" };
@@ -40,7 +41,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       else {
         setUser(u);
         if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
-        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/billing", "/admin/billing"];
+        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/billing", "/admin/billing", "/docs"];
         if (u.mfa_enabled && !u.onboarding_complete && !onboardingOpen.includes(pathname)) router.replace("/onboarding");
         if (u.role === "admin") {
           api<{ banner: string }>("/api/admin/ai-status")

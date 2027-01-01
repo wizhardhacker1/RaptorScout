@@ -55,42 +55,57 @@ export default function AdminUsersPage() {
     <Shell>
       <h1 className="font-display text-4xl">Users</h1>
       <form onSubmit={onSearch} className="mt-6 flex gap-3">
-        <input value={query} onChange={(e) => setQuery(e.target.value)} className="auth-field" placeholder="Search email or name" />
-        <button className="auth-submit">Search</button>
+        <label className="block text-sm text-mute flex-1">
+          Search
+          <input value={query} onChange={(e) => setQuery(e.target.value)} className="auth-field mt-1" placeholder="Email or name" />
+        </label>
+        <button className="auth-submit self-end">Search</button>
       </form>
       {note && <p className="mt-4 text-sm">{note}</p>}
       <ul className="mt-6 space-y-4">
         {users.map((user) => (
-          <li key={user.id} className="rounded-2xl border border-raised/70 p-4">
-            <div className="font-medium">{user.full_name || user.email}</div>
-            <div className="text-sm text-mute">
-              {user.email} · {user.role} · {user.disabled ? "disabled" : "active"} · MFA {user.mfa_enabled ? "on" : "off"}
-              {user.trial.expired ? " · trial expired" : user.trial.active ? " · trial active" : ""}
+          <li key={user.id} className="rounded-2xl border border-raised/70 p-4 space-y-4">
+            <div>
+              <div className="font-medium">{user.full_name || user.email}</div>
+              <div className="text-sm text-mute">
+                {user.email} · {user.role} · {user.disabled ? "disabled" : "active"} · MFA {user.mfa_enabled ? "on" : "off"}
+                {user.trial.expired ? " · trial expired" : user.trial.active ? " · trial active" : ""}
+              </div>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            <div className="flex flex-wrap gap-3 text-sm">
               {staffRole === "admin" && (
                 <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/${user.disabled ? "enable" : "disable"}`)}>
-                  {user.disabled ? "Enable" : "Disable"}
+                  {user.disabled ? "Enable account" : "Disable account"}
                 </button>
               )}
               <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/reset-password`)}>Reset password</button>
               <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/reset-mfa`)}>Reset MFA</button>
               {staffRole === "admin" && (
-                <>
-                  <input value={days} onChange={(e) => setDays(e.target.value)} className="auth-field w-16" aria-label="Trial days" />
-                  <input value={applications} onChange={(e) => setApplications(e.target.value)} className="auth-field w-16" aria-label="Trial applications" />
-                  <button
-                    className="underline"
-                    onClick={() => act(`/api/admin/users/${user.id}/trial`, { days: Number(days) || null, applications: Number(applications) || null })}
-                  >
-                    Grant trial
-                  </button>
-                  <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/role`, { role: user.role === "support" ? "user" : "support" })}>
-                    {user.role === "support" ? "Make user" : "Make support"}
-                  </button>
-                </>
+                <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/role`, { role: user.role === "support" ? "user" : "support" })}>
+                  {user.role === "support" ? "Make user" : "Make support"}
+                </button>
               )}
             </div>
+            {staffRole === "admin" && (
+              <div className="grid gap-3 sm:grid-cols-[8rem_10rem_auto] items-end">
+                <label className="block text-sm text-mute">
+                  Trial days
+                  <input value={days} onChange={(e) => setDays(e.target.value)} className="auth-field mt-1" inputMode="numeric" />
+                  <span className="mt-1 block text-xs">How many days the trial lasts.</span>
+                </label>
+                <label className="block text-sm text-mute">
+                  Trial applications
+                  <input value={applications} onChange={(e) => setApplications(e.target.value)} className="auth-field mt-1" inputMode="numeric" />
+                  <span className="mt-1 block text-xs">How many applications the trial allows.</span>
+                </label>
+                <button
+                  className="underline text-sm mb-6"
+                  onClick={() => act(`/api/admin/users/${user.id}/trial`, { days: Number(days) || null, applications: Number(applications) || null })}
+                >
+                  Grant trial
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>

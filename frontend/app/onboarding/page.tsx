@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
+import { DEGREE_OPTIONS } from "@/lib/degrees";
 
 type Occupation = { code: string; title: string; job_zone: number | null; alternate_titles: string[] };
 
@@ -21,7 +22,7 @@ export default function OnboardingPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [field, setField] = useState("Software");
   const [experience, setExperience] = useState("experienced");
-  const [education, setEducation] = useState("Bachelor's");
+  const [education, setEducation] = useState("Bachelor's degree");
   const [workType, setWorkType] = useState("full-time");
   const [radius, setRadius] = useState("25");
   const [salaryBand, setSalaryBand] = useState("60000-90000");
@@ -29,7 +30,7 @@ export default function OnboardingPage() {
   const [locationChoice, setLocationChoice] = useState("");
   const [notes, setNotes] = useState("");
   const [under18, setUnder18] = useState(false);
-  const [draft, setDraft] = useState<{ headline: string; summary: string; excerpt: string } | null>(null);
+  const [draft, setDraft] = useState<{ headline: string; summary: string; excerpt: string; skills?: string[]; education?: { degree: string }[] } | null>(null);
 
   useEffect(() => {
     api<{ enabled: boolean; summary: string; accepted: boolean }>("/api/billing/terms")
@@ -123,9 +124,11 @@ export default function OnboardingPage() {
                   headers: { "X-CSRF-Token": decodeURIComponent(csrf) },
                 });
                 if (!res.ok) {
-                  setError("Resume upload was rejected");
+                  const body = await res.json().catch(() => ({}));
+                  setError(typeof body.detail === "string" ? body.detail : "Resume upload was rejected");
                   return;
                 }
+                setError("");
                 const data = await res.json();
                 setDraft(data.draft);
               }}
@@ -136,13 +139,21 @@ export default function OnboardingPage() {
               <p className="text-sm">Confirm the draft profile. Nothing was added beyond the resume text.</p>
               <p>{draft.headline}</p>
               <p className="text-sm text-mute">{draft.summary}</p>
+              {draft.skills && draft.skills.length > 0 && <p className="text-sm">Skills: {draft.skills.join(", ")}</p>}
+              {draft.education?.[0]?.degree && <p className="text-sm">Education: {draft.education[0].degree}</p>}
               <button
                 type="button"
                 className="rounded-full bg-ink text-bg px-4 py-2 text-sm"
                 onClick={async () => {
                   await api("/api/onboarding/resume-confirm", {
                     method: "POST",
-                    body: JSON.stringify({ headline: draft.headline, summary: draft.summary, skills: [], location: locationChoice }),
+                    body: JSON.stringify({
+                      headline: draft.headline,
+                      summary: draft.summary,
+                      skills: draft.skills || [],
+                      education: draft.education || [],
+                      location: locationChoice,
+                    }),
                   });
                   setStep(2);
                 }}
@@ -166,12 +177,14 @@ export default function OnboardingPage() {
               </button>
             ))}
           </div>
-          <select className="px-3 py-2" value={education} onChange={(e) => setEducation(e.target.value)}>
-            <option>High school</option>
-            <option>Bachelor&apos;s</option>
-            <option>Master&apos;s</option>
-            <option>License</option>
-          </select>
+          <label className="block text-sm text-mute">
+            Highest education
+            <select className="mt-1 block w-full px-3 py-2" value={education} onChange={(e) => setEducation(e.target.value)}>
+              {DEGREE_OPTIONS.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+          </label>
           <select className="px-3 py-2" value={workType} onChange={(e) => setWorkType(e.target.value)}>
             <option value="full-time">Full-time</option>
             <option value="part-time">Part-time</option>
