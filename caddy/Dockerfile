@@ -34,10 +34,18 @@ RUN printf '%s\n' \
     '  defer resp.Body.Close()' \
     '  if resp.StatusCode >= 400 { os.Exit(1) }' \
     '}' > /tmp/health.go \
-    && CGO_ENABLED=0 go build -o /usr/bin/caddy-health /tmp/health.go
+    && CGO_ENABLED=0 go build -o /usr/bin/caddy-health /tmp/health.go \
+    && mkdir -p /out/data/caddy /out/config/caddy \
+    && chown -R 10001:10001 /out/data /out/config
 
 FROM cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 COPY --from=builder /usr/bin/caddy-health /usr/bin/caddy-health
+COPY --from=builder /out/data /data
+COPY --from=builder /out/config /config
 COPY Caddyfile /etc/caddy/Caddyfile
+ENV HOME=/tmp \
+    XDG_DATA_HOME=/data \
+    XDG_CONFIG_HOME=/config
 USER 10001
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
