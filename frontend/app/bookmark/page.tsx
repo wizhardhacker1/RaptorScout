@@ -20,7 +20,7 @@ function BookmarkInner() {
           method: "POST",
           body: JSON.stringify({ token: issued.token, url, title }),
         });
-        setStatus("Saved. RaptorScout stored the URL and title only. The page was not scraped.");
+        setStatus("Saved. SierraX-RaptorScout stored the URL and title only. The page was not scraped.");
       })
       .catch((err) => setStatus(err instanceof Error ? err.message : "Could not save"));
   }, [url, title]);
@@ -36,12 +36,12 @@ function BookmarkInner() {
   return (
     <Shell>
       <p className="text-mute text-sm">Capture</p>
-      <h1 className="font-display text-4xl mt-2 tracking-tight">Send to RaptorScout</h1>
+      <h1 className="font-display text-4xl mt-2 tracking-tight">Send to SierraX-RaptorScout</h1>
       <p className="mt-4 text-mute max-w-xl">
         Drag this link to your bookmarks bar. It saves the current page URL and title after you sign in. The server does not scrape the page.
       </p>
       <a className="inline-block mt-6 rounded-full bg-ink text-bg px-5 py-2" href={bookmarklet}>
-        Send to RaptorScout
+        Send to SierraX-RaptorScout
       </a>
       <div className="mt-6">
         <button className="rounded-full border border-raised px-4 py-2 text-sm" onClick={issue}>

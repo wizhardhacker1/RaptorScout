@@ -12,7 +12,7 @@ const outfit = localFont({
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "RaptorScout",
+  title: "SierraX-RaptorScout",
   description: "Autonomous AI headhunter and hands-off job application platform",
   icons: {
     icon: "/favicon.svg",

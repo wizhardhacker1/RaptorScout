@@ -210,9 +210,9 @@ def send_daily_digests() -> int:
             counts = {}
             for app in apps:
                 counts[app.status] = counts.get(app.status, 0) + 1
-            body = "Daily RaptorScout digest\n" + "\n".join(f"{k}: {v}" for k, v in sorted(counts.items()))
+            body = "Daily SierraX-RaptorScout digest\n" + "\n".join(f"{k}: {v}" for k, v in sorted(counts.items()))
             notify_user(db, user, "Daily digest", body, kind="digest")
-            send_email(user.email, "RaptorScout daily digest", body)
+            send_email(user.email, "SierraX-RaptorScout daily digest", body)
             sent += 1
         db.commit()
         return sent

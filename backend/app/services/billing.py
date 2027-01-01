@@ -67,7 +67,7 @@ def terms_payload(row: BillingSettings) -> dict:
         "No fee is due until you mark an application Offer accepted / Hired. "
         + (f"The success fee is {fee}.{installments} " if fee else "Billing is off until an administrator sets the fee. ")
         + f"Payment is due within {row.grace_days} days by Venmo or Zelle. "
-        "RaptorScout never collects card or bank details."
+        "SierraX-RaptorScout never collects card or bank details."
     )
     return {
         "enabled": bool(row.enabled),
@@ -145,7 +145,7 @@ def venmo_link(handle: str, amount_cents: int, invoice_id: str) -> str:
     if not handle:
         return ""
     amount = f"{amount_cents / 100:.2f}"
-    note = quote(f"RaptorScout invoice {invoice_id}")
+    note = quote(f"SierraX-RaptorScout invoice {invoice_id}")
     return f"https://venmo.com/{handle}?txn=pay&amount={amount}&note={note}"
 
 
@@ -185,7 +185,7 @@ def invoice_payload(invoice: Invoice, settings: BillingSettings, *, include_user
         "venmo_link": link,
         "venmo_qr_svg": qr_svg(link),
         "zelle_destination": settings.zelle_destination,
-        "zelle_memo": f"RaptorScout {invoice.id}",
+        "zelle_memo": f"SierraX-RaptorScout {invoice.id}",
     }
     if include_user:
         data["user_id"] = invoice.user_id

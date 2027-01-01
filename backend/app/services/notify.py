@@ -15,7 +15,9 @@ from app.ssrf import SSRFError, validate_public_url
 
 
 def push_notification(db: Session, user_id: str, title: str, body: str, kind: str = "info") -> Notification:
-    note = Notification(user_id=user_id, title=title, body=body, kind=kind)
+    brand = get_settings().app_name
+    branded = title if title.startswith(brand) else f"{brand}: {title}"
+    note = Notification(user_id=user_id, title=branded, body=body, kind=kind)
     db.add(note)
     return note
 
@@ -27,7 +29,8 @@ def send_email(to_addr: str, subject: str, body: str) -> bool:
     msg = EmailMessage()
     msg["From"] = settings.smtp_from
     msg["To"] = to_addr
-    msg["Subject"] = subject
+    brand = settings.app_name
+    msg["Subject"] = subject if subject.startswith(brand) else f"{brand}: {subject}"
     msg.set_content(body)
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:

@@ -1,10 +1,10 @@
-# RaptorScout
+# SierraX-RaptorScout
 
-RaptorScout is a containerized autonomous job-search platform. A user registers, enables TOTP MFA, completes an adaptive resume interview, and sets targeting rules. Background workers then discover jobs, tailor an ATS PDF for each match, auto-approve applications that meet the score threshold and quality checks, and track status through submit, interview, and rejection.
+SierraX-RaptorScout is a containerized autonomous job-search platform. A user registers, enables TOTP MFA, completes an adaptive resume interview, and sets targeting rules. Background workers then discover jobs, tailor an ATS PDF for each match, auto-approve applications that meet the score threshold and quality checks, and track status through submit, interview, and rejection.
 
 The stack is Caddy, Next.js, FastAPI, PostgreSQL, Redis, Celery, a Playwright worker, and MinIO. Only Caddy publishes ports.
 
-The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case RaptorScout wordmark, and a faint small-tile honeycomb that fades toward the content. The palette stays `#0F1112`, `#181C1F`, `#22272B`, and `#FFFFFF`.
+The UI uses a split sign-in layout, a sierra-and-chevron mark, the SierraX-RaptorScout wordmark, and a faint small-tile honeycomb that fades toward the content. The palette stays `#0F1112`, `#181C1F`, `#22272B`, and `#FFFFFF`.
 
 ## Features
 
@@ -16,7 +16,7 @@ The UI uses a split sign-in layout, a forward-swept chevron mark, mixed-case Rap
 - Choice-based onboarding, optional resume upload that prefills a draft profile, O*NET occupation search, and a minor-safe job filter.
 - Password reset with recovery codes, staff roles, trials, profile pictures, and pay-after-hire Venmo or Zelle invoices.
 - Job discovery from a local fixture source plus Greenhouse, Lever, Ashby, Adzuna, USAJOBS, Jooble, Careerjet, Remotive, The Muse, and SmartRecruiters.
-- Per-user integrations, company watchlist, source health, credential vault status, a Send to RaptorScout bookmarklet, and a bring-your-own-agent API documented in `docs/agent-api.md`.
+- Per-user integrations, company watchlist, source health, credential vault status, a Send to SierraX-RaptorScout bookmarklet, and a bring-your-own-agent API documented in `docs/agent-api.md`.
 - Hands-off auto-approve by default (threshold 85%, review floor 70%), with a review queue when the score, quality checks, or source require it. Settings also offer review-everything and never-auto-submit.
 - Apply alerts, immutable master resume versions, and a hash-chained activity log with CSV export.
 - Match-score explanations, duplicate-application guard, and per-user daily caps.

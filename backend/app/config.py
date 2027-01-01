@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_name: str = "RaptorScout"
+    app_name: str = "SierraX-RaptorScout"
     environment: str = "production"
     public_url: str = "https://localhost"
     proxy_domain: str = "inbox.raptorscout.local"
