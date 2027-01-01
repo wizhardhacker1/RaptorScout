@@ -134,7 +134,7 @@ def skills_from_text(text: str) -> list[str]:
 
 
 _SECTION = re.compile(
-    r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective)\b[:\s]*$",
+    r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective|certifications|licenses)\b[:\s]*$",
     re.I,
 )
 _DATE = re.compile(
@@ -221,6 +221,14 @@ def profile_from_text(text: str) -> dict:
         if parsed_edu:
             education = parsed_edu
 
+    certs = []
+    for line in (sections.get("certifications") or sections.get("licenses") or []):
+        if 2 < len(line) < 160:
+            certs.append(line)
+    if not certs:
+        for line in lines:
+            if re.search(r"\b(certified|certification|license)\b", line, re.I) and len(line) < 160:
+                certs.append(line)
     header = sections.get("header") or lines[:4]
     headline = header[0][:120] if header else ""
     summary_lines = sections.get("summary") or sections.get("profile") or []
@@ -232,6 +240,7 @@ def profile_from_text(text: str) -> dict:
         "skills": skills_from_text(text),
         "education": education,
         "experience": experience,
+        "certifications": certs[:8],
         "email": email_match.group(0) if email_match else "",
         "phone": phone_match.group(0).strip() if phone_match else "",
     }

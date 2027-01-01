@@ -6,6 +6,7 @@ const PAGES = [
   { id: "getting-started", file: "getting-started.md", label: "Getting started" },
   { id: "how-it-works", file: "how-it-works.md", label: "How it works" },
   { id: "admin", file: "admin.md", label: "Admin guide" },
+  { id: "connect-agent", file: "connect-agent.md", label: "Agents" },
 ];
 
 export default async function DocsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {

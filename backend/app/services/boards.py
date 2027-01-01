@@ -20,6 +20,7 @@ BOARD_SOURCES = (
     "lever",
     "ashby",
     "smartrecruiters",
+    "workday",
     "adzuna",
     "jooble",
     "careerjet",
@@ -71,7 +72,7 @@ def _submitted_since(db: Session, user_id: str, source: str, since: datetime) ->
             Application.submitted_at.isnot(None),
             Application.submitted_at >= since,
         )
-        .filter(Application.job.has(source=source))
+        .filter((Application.job.has(ats_type=source)) | (Application.job.has(source=source)))
         .count()
     )
 
@@ -120,7 +121,13 @@ def board_block_reason(db: Session, user: User, job: dict, *, applying: bool) ->
         target = str(job.get("apply_url") or job.get("url") or "")
         if policy.respect_terms and is_manual_source(job):
             return "Board terms require a manual application."
-        hosts = PROVIDER_HOSTS.get(source) or []
+        apply_hosts = {
+            "greenhouse": ["greenhouse.io"],
+            "lever": ["lever.co"],
+            "ashby": ["ashbyhq.com"],
+            "workday": ["myworkdayjobs.com", "workday.com"],
+        }
+        hosts = apply_hosts.get(source) or PROVIDER_HOSTS.get(source) or []
         if policy.respect_terms and hosts and target and not hostname_allowed(target, hosts):
             return "Apply URL is outside this board's allowed hosts."
         if policy.respect_robots and target and not robots_allows(target):

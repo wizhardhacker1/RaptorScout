@@ -9,6 +9,7 @@ from app.db import Base, engine
 from app.routers import (
     activity,
     admin,
+    admin_agents,
     agent,
     analytics,
     applications,
@@ -65,6 +66,7 @@ app.include_router(inbox.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(admin_agents.router, prefix="/api")
 app.include_router(integrations.router, prefix="/api")
 app.include_router(agent.router, prefix="/api")
 app.include_router(review.router, prefix="/api")

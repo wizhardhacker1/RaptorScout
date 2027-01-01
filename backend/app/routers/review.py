@@ -52,6 +52,8 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
         "match_explanation": app.match_explanation or [],
         "master_resume": master,
         "resume_source": source_label or (app.tailored_resume or {}).get("resume_source") or "",
+        "account_name": user.full_name,
+        "account_email": user.email,
         "tailored_resume": app.tailored_resume or {},
         "cover_letter": app.cover_letter,
         "qa_answers": app.qa_answers or [],

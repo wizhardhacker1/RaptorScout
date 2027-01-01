@@ -5,7 +5,7 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
-MANUAL_HOSTS = ("linkedin.com", "indeed.com", "glassdoor.com", "ziprecruiter.com")
+MANUAL_HOSTS = ("linkedin.com", "indeed.com", "monster.com", "glassdoor.com", "ziprecruiter.com")
 
 
 def pdf_hash(data: bytes) -> str:
@@ -13,8 +13,14 @@ def pdf_hash(data: bytes) -> str:
 
 
 def is_manual_source(job: dict[str, Any]) -> bool:
+    if job.get("ats_type") in {"greenhouse", "lever", "ashby", "workday"} and (job.get("resolved_apply_url") or job.get("apply_url")):
+        if job.get("ats_type") == "workday" and not job.get("guest_apply"):
+            return True
+        return False
+    if job.get("needs_login"):
+        return True
     source = (job.get("source") or "").lower()
-    if source in {"linkedin", "indeed", "glassdoor", "ziprecruiter", "bookmark"}:
+    if source in {"linkedin", "indeed", "monster", "glassdoor", "ziprecruiter", "bookmark"}:
         return True
     for field in ("url", "apply_url"):
         host = (urlparse(job.get(field) or "").hostname or "").lower()

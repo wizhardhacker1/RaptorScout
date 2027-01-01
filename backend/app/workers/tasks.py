@@ -110,20 +110,23 @@ def handle_inbox_message(message_id: str) -> str:
 
         msg.classification = classify_email(msg.subject, msg.body)
         if msg.classification == "other" and (msg.auth_verified or (msg.dkim_pass and msg.spf_pass)):
+            from app.services.resolve import store_resolution
+
             for alert in parse_alert_email(msg.sender, msg.subject, msg.body):
-                db.add(
-                    Job(
-                        source=alert["source"],
-                        external_id=alert["canonical"] or alert["url"],
-                        company=alert["company"],
-                        title=alert["title"],
-                        location=alert["location"],
-                        url=alert["url"],
-                        apply_url=alert["apply_url"],
-                        description="",
-                        canonical_key=alert["canonical"],
-                    )
+                job = Job(
+                    source=alert["source"],
+                    external_id=alert["canonical"] or alert["url"],
+                    company=alert["company"],
+                    title=alert["title"],
+                    location=alert["location"],
+                    url=alert["url"],
+                    apply_url=alert["apply_url"],
+                    description="",
+                    canonical_key=alert["canonical"],
                 )
+                db.add(job)
+                db.flush()
+                store_resolution(job)
             if parse_alert_email(msg.sender, msg.subject, msg.body):
                 msg.classification = "job_alert"
         user = None

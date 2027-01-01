@@ -131,6 +131,7 @@ export default function OnboardingPage() {
                 setError("");
                 const data = await res.json();
                 setDraft(data.draft);
+                if (data.needs_choice) setError("Resume builder already has edits. Open Resume to merge or replace.");
               }}
             />
           </label>

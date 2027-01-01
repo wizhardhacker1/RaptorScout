@@ -129,6 +129,18 @@ def score_job_detailed(
     rules.append(_rule("seniority", senior_pass, 5, contrib, detail))
     explanation.append(detail)
 
+    answers = [item for item in (resume.get("behavioral_qa") or []) if (item.get("a") or "").strip()]
+    if answers:
+        answer_tokens = _tokens(" ".join(item.get("a") or "" for item in answers))
+        behavior_hit = bool(answer_tokens & desc_tokens)
+        contrib = 4 if behavior_hit else 2
+        score += contrib
+        detail = "Behavioral answers overlap the posting." if behavior_hit else "Behavioral answers are on file."
+        rules.append(_rule("behavioral", True, 4, contrib, detail))
+        explanation.append(detail)
+    else:
+        rules.append(_rule("behavioral", False, 4, 0, "No behavioral answers yet."))
+
     score = max(0, min(100, score))
     explanation.append(f"Composite match score: {score}.")
     breakdown = {

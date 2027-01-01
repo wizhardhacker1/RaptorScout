@@ -16,7 +16,9 @@ type Resume = {
   education: { school: string; degree: string; dates: string }[];
   skills: string[];
   metrics: string[];
+  certifications: string[];
   behavioral_qa: { q: string; a: string }[];
+  pending_upload?: boolean;
 };
 
 const empty: Resume = {
@@ -30,6 +32,7 @@ const empty: Resume = {
   education: [{ school: "", degree: "", dates: "" }],
   skills: [],
   metrics: [""],
+  certifications: [],
   behavioral_qa: [{ q: "", a: "" }],
 };
 
@@ -38,6 +41,8 @@ export default function ResumePage() {
   const [status, setStatus] = useState("");
   const [versions, setVersions] = useState<{ id: string; version_number: number; change_note: string; archived: boolean }[]>([]);
   const [diff, setDiff] = useState("");
+  const [improve, setImprove] = useState<{ message?: string; critique?: string; proposals?: { section: string; original: string; proposed: string; flag: string }[] } | null>(null);
+  const [bank, setBank] = useState<{ id: string; question: string }[]>([]);
 
   async function loadVersions() {
     setVersions(await api("/api/resume/versions"));
@@ -47,6 +52,7 @@ export default function ResumePage() {
     api<Resume>("/api/resume").then(setResume).catch(() => setResume(empty));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     loadVersions().catch(() => setVersions([]));
+    api<{ questions: { id: string; question: string }[] }>("/api/resume/behavioral-bank").then((data) => setBank(data.questions)).catch(() => setBank([]));
   }, []);
 
   async function onSubmit(e: FormEvent) {
@@ -60,6 +66,76 @@ export default function ResumePage() {
     <Shell>
       <p className="text-mute text-sm">Master resume</p>
       <h1 className="font-display text-4xl mt-2 tracking-tight">Resume builder</h1>
+      <section className="panel mt-6 p-4 space-y-3">
+        <label className="block text-sm text-mute">
+          Upload a resume to fill the builder
+          <input
+            type="file"
+            accept=".pdf,.docx"
+            className="mt-2 block"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const body = new FormData();
+              body.append("file", file);
+              const csrf = document.cookie.split("; ").find((row) => row.startsWith("rs_csrf="))?.split("=")[1] || "";
+              const res = await fetch("/api/onboarding/resume-upload", {
+                method: "POST",
+                body,
+                credentials: "include",
+                headers: { "X-CSRF-Token": decodeURIComponent(csrf) },
+              });
+              if (!res.ok) {
+                setStatus("Resume upload was rejected");
+                return;
+              }
+              const data = await res.json();
+              if (data.needs_choice) setStatus("This builder already has edits. Choose merge or replace.");
+              else {
+                setResume(await api<Resume>("/api/resume"));
+                setStatus("Builder filled from the uploaded resume.");
+              }
+            }}
+          />
+        </label>
+        {resume.pending_upload && (
+          <div className="flex gap-3 text-sm">
+            <button type="button" className="underline" onClick={async () => { setResume(await api<Resume>("/api/resume/upload-choice", { method: "POST", body: JSON.stringify({ mode: "merge" }) })); setStatus("Merged upload into the builder."); }}>Merge upload</button>
+            <button type="button" className="underline" onClick={async () => { setResume(await api<Resume>("/api/resume/upload-choice", { method: "POST", body: JSON.stringify({ mode: "replace" }) })); setStatus("Replaced builder fields from the upload."); }}>Replace with upload</button>
+          </div>
+        )}
+        <button
+          type="button"
+          className="rounded-full border border-raised px-4 py-2 text-sm"
+          onClick={async () => {
+            try {
+              setImprove(await api("/api/resume/improve", { method: "POST" }));
+            } catch (err) {
+              setImprove({ message: err instanceof Error ? err.message : "Could not improve the resume" });
+            }
+          }}
+        >
+          Improve with AI
+        </button>
+        {improve?.message && <p className="text-sm">{improve.message}</p>}
+        {improve?.critique && <p className="text-sm">{improve.critique}</p>}
+        {(improve?.proposals || []).map((proposal) => (
+          <div key={proposal.original} className="text-sm border-t border-raised pt-2">
+            <p>{proposal.original}</p>
+            {proposal.flag && <p className="text-mute">{proposal.flag}</p>}
+            <button
+              type="button"
+              className="underline"
+              onClick={async () => {
+                setResume(await api<Resume>("/api/resume/improve/apply", { method: "POST", body: JSON.stringify({ accepted: [proposal] }) }));
+                setStatus("Accepted suggestion.");
+              }}
+            >
+              Accept
+            </button>
+          </div>
+        ))}
+      </section>
       <form onSubmit={onSubmit} className="mt-8 space-y-6">
         <section className="panel p-6 grid grid-cols-2 gap-4">
           <input className="px-3 py-2 col-span-2" value={resume.headline} onChange={(e) => setResume({ ...resume, headline: e.target.value })} placeholder="Headline" />
@@ -145,9 +221,26 @@ export default function ResumePage() {
             Metrics
             <textarea className="mt-1 w-full px-3 py-2 h-28" value={resume.metrics.join("\n")} onChange={(e) => setResume({ ...resume, metrics: e.target.value.split("\n") })} />
           </label>
+          <label className="text-sm text-mute col-span-2">
+            Certifications
+            <textarea className="mt-1 w-full px-3 py-2 h-20" value={(resume.certifications || []).join("\n")} onChange={(e) => setResume({ ...resume, certifications: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} />
+          </label>
         </section>
         <section className="panel p-6 space-y-3">
           <h2 className="text-xl">Behavioral Q&A bank</h2>
+          <p className="text-sm text-mute">Optional. Pick a question, write your own answer, and save. Nothing is invented.</p>
+          <div className="flex flex-wrap gap-2">
+            {bank.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="text-xs underline"
+                onClick={() => setResume({ ...resume, behavioral_qa: [...resume.behavioral_qa, { q: item.question, a: "" }] })}
+              >
+                {item.question}
+              </button>
+            ))}
+          </div>
           {resume.behavioral_qa.map((item, idx) => (
             <div key={idx} className="space-y-2">
               <input className="w-full px-3 py-2" value={item.q} placeholder="Question" onChange={(e) => {

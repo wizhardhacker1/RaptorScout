@@ -116,6 +116,7 @@ class ResumeIn(BaseModel):
     education: list[dict[str, Any]] = []
     skills: list[str] = []
     metrics: list[str] = []
+    certifications: list[str] = []
     behavioral_qa: list[dict[str, Any]] = []
     change_note: str = ""
 

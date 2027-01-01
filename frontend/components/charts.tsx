@@ -1,7 +1,7 @@
 const PLOT = "#0F1112";
 const GRID = "#22272B";
-const INK = "#FFFFFF";
 const MUTE = "#A7AEB3";
+const COLORS = ["#56B4E9", "#E69F00", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7"];
 
 function points(values: number[], width: number, height: number, left = 28) {
   const max = Math.max(1, ...values);
@@ -50,8 +50,8 @@ export function AreaChart({ values, labels, label }: { values: number[]; labels?
     <div>
       <svg className="w-full" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
         <Grid width={width} height={height} />
-        <polygon points={area} fill={INK} fillOpacity="0.16" />
-        <polyline points={line} fill="none" stroke={INK} strokeWidth="2" />
+        <polygon points={area} fill={COLORS[0]} fillOpacity="0.28" />
+        <polyline points={line} fill="none" stroke={COLORS[0]} strokeWidth="2" />
         {labels?.length ? (
           <text x="28" y={height - 4} fill={MUTE} fontSize="10">
             {labels[0]} – {labels[labels.length - 1]}
@@ -81,7 +81,7 @@ export function BarChart({ values, labels, label }: { values: number[]; labels: 
           const y = height - 24 - h;
           return (
             <g key={`${labels[index] || index}`}>
-              <rect x={x} y={y} width={barWidth} height={h} fill={INK} />
+              <rect x={x} y={y} width={barWidth} height={h} fill={COLORS[index % COLORS.length]} />
               <text x={x + barWidth / 2} y={height - 8} textAnchor="middle" fill={MUTE} fontSize="9">
                 {(labels[index] || String(value)).slice(0, 16)}
               </text>

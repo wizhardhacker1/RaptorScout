@@ -9,7 +9,7 @@ STATUS_NOTIFY = {"interview", "offer", "rejected"}
 ALLOWED = {"applied", "viewed", "interview", "offer", "hired", "rejected", "withdrawn"}
 ORDER = ["applied", "viewed", "interview", "offer", "hired"]
 TERMINAL = {"hired", "rejected", "withdrawn"}
-PRE_SUBMIT = {"queued", "action_required"}
+PRE_SUBMIT = {"queued", "action_required", "needs_login"}
 
 
 class InvalidTransition(ValueError):

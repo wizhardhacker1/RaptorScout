@@ -14,6 +14,7 @@ type Resume = {
   summary_html?: string;
   skills?: string[];
   metrics?: string[];
+  certifications?: string[];
   resume_source?: string;
   experience?: { title?: string; company?: string; dates?: string; bullets?: string[] }[];
   education?: { school?: string; degree?: string; dates?: string }[];
@@ -23,6 +24,8 @@ type Review = {
   tailored_resume: Resume;
   cover_letter: string;
   resume_source?: string;
+  account_name?: string;
+  account_email?: string;
   job: { title: string; company: string };
 };
 
@@ -42,8 +45,8 @@ export default function MaterialsPage() {
   }, [params.id]);
 
   const resume = review?.tailored_resume || {};
-  const name = resume.full_name || resume.headline || "Candidate";
-  const contact = [resume.email, resume.phone, resume.location].filter(Boolean).join(" · ");
+  const name = review?.account_name || resume.full_name || "Candidate";
+  const contact = [review?.account_email || resume.email, resume.phone, resume.location].filter(Boolean).join(" · ");
   const source = review?.resume_source || resume.resume_source || "";
 
   return (
@@ -63,7 +66,7 @@ export default function MaterialsPage() {
       {error && <p className="mt-4 text-sm">{error}</p>}
       {review && (
         <div className="mt-8 space-y-8">
-          <article className="bg-white text-black overflow-hidden">
+          <article className="bg-white text-black overflow-visible">
             <header className="bg-black text-white px-8 py-6">
               <h2 className="text-3xl tracking-tight">{name}</h2>
               <p className="mt-1">{resume.headline}</p>
@@ -97,6 +100,12 @@ export default function MaterialsPage() {
                   </ul>
                 </section>
               ))}
+              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Certifications</h3>
+              <p className="mt-3 text-sm">{(resume.certifications || []).join(" · ") || "None listed."}</p>
+              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Selected results</h3>
+              <ul className="mt-3 list-disc pl-5 text-sm leading-6">
+                {(resume.metrics || []).map((metric) => <li key={metric}>{metric}</li>)}
+              </ul>
               <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Education</h3>
               {(resume.education || []).map((item, index) => (
                 <div key={`${item.school}-${index}`} className="mt-3 flex justify-between gap-4 text-sm">
@@ -109,7 +118,7 @@ export default function MaterialsPage() {
               ))}
             </div>
           </article>
-          <article className="bg-white text-black overflow-hidden">
+          <article className="bg-white text-black overflow-visible">
             <header className="bg-black text-white px-8 py-6">
               <h2 className="text-3xl tracking-tight">{name}</h2>
               <p className="mt-1 text-sm text-neutral-200">{contact}</p>

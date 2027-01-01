@@ -133,6 +133,9 @@ def admin_ai_status(user: User = Depends(require_admin), db: Session = Depends(g
 @router.get("/users")
 def list_users(
     q: str = Query(default="", max_length=200),
+    role: str = Query(default="", max_length=20),
+    status: str = Query(default="", max_length=20),
+    trial: str = Query(default="", max_length=20),
     staff: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
@@ -141,8 +144,27 @@ def list_users(
     if needle:
         like = f"%{needle}%"
         query = query.filter(or_(User.email.ilike(like), User.full_name.ilike(like)))
-    rows = query.order_by(User.created_at.desc()).limit(100).all()
-    return {"users": [_user_row(row) for row in rows], "staff_role": staff_role(staff)}
+    if status == "active":
+        query = query.filter(User.disabled.is_(False))
+    elif status == "disabled":
+        query = query.filter(User.disabled.is_(True))
+    rows = query.order_by(User.created_at.desc()).limit(200).all()
+    users = []
+    for row in rows:
+        item = _user_row(row)
+        if role and item["role"] != role:
+            continue
+        trial_info = item["trial"]
+        if trial == "none" and (trial_info["active"] or trial_info["expired"]):
+            continue
+        if trial == "active" and not trial_info["active"]:
+            continue
+        if trial == "expired" and not trial_info["expired"]:
+            continue
+        users.append(item)
+        if len(users) >= 100:
+            break
+    return {"users": users, "staff_role": staff_role(staff)}
 
 
 @router.get("/users/{user_id}")
@@ -253,6 +275,7 @@ def grant_trial(
         raise HTTPException(status_code=400, detail="Set trial days, applications, or both")
     user = _target(db, user_id)
     if payload.days is not None:
+        user.trial_days = payload.days
         user.trial_ends_at = datetime.now(timezone.utc) + timedelta(days=payload.days)
     if payload.applications is not None:
         user.trial_application_limit = payload.applications
@@ -265,6 +288,24 @@ def grant_trial(
         client_ip(request),
         actor=staff.email,
     )
+    db.commit()
+    return {"user": _user_row(user)}
+
+
+@router.post("/users/{user_id}/trial/end")
+def end_trial(
+    user_id: str,
+    request: Request,
+    staff: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    user = _target(db, user_id)
+    user.trial_ends_at = None
+    user.trial_days = None
+    user.trial_application_limit = None
+    user.trial_applications_used = 0
+    audit(db, "staff_end_trial", user.email, user.id, client_ip(request), actor=staff.email)
     db.commit()
     return {"user": _user_row(user)}
 

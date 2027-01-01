@@ -26,6 +26,7 @@ const NAV = [
 ];
 
 const ADMIN_NAV = { href: "/system", label: "System" };
+const AGENTS_NAV = { href: "/admin/agents", label: "Agents" };
 const STAFF_NAV = { href: "/admin/users", label: "Users" };
 const BILLING_NAV = { href: "/admin/billing", label: "Billing admin" };
 
@@ -41,7 +42,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       else {
         setUser(u);
         if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
-        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/billing", "/admin/billing", "/docs"];
+        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/admin/agents", "/billing", "/admin/billing", "/docs"];
         if (u.mfa_enabled && !u.onboarding_complete && !onboardingOpen.includes(pathname)) router.replace("/onboarding");
         if (u.role === "admin") {
           api<{ banner: string }>("/api/admin/ai-status")
@@ -68,7 +69,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <aside className="w-full md:w-64 shrink-0 px-6 py-6 md:py-8 flex flex-col gap-6 md:gap-10">
         <Logo />
         <nav className="flex flex-col gap-1">
-          {[...NAV, ...(user?.role === "admin" || user?.role === "support" ? [STAFF_NAV, BILLING_NAV] : []), ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
+          {[...NAV, ...(user?.role === "admin" || user?.role === "support" ? [STAFF_NAV, BILLING_NAV] : []), ...(user?.role === "admin" ? [AGENTS_NAV, ADMIN_NAV] : [])].map((item) => {
             const active = pathname === item.href;
             return (
               <Link

@@ -104,7 +104,6 @@ export default function IntegrationsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [open, setOpen] = useState("adzuna");
   const [aiProvider, setAiProvider] = useState("xai");
-  const [agentToken, setAgentToken] = useState("");
   const [message, setMessage] = useState("");
   const [aiNote, setAiNote] = useState("");
   const guide = useMemo(() => GUIDES.find((item) => item.id === open) || GUIDES[0], [open]);
@@ -216,11 +215,6 @@ export default function IntegrationsPage() {
     }
   }
 
-  async function createAgentToken() {
-    const created = await api<{ token: string }>("/api/agent-tokens", { method: "POST", body: JSON.stringify({ name: "agent" }) });
-    setAgentToken(created.token);
-  }
-
   return (
     <Shell>
       <p className="text-mute text-sm">Settings</p>
@@ -265,12 +259,6 @@ export default function IntegrationsPage() {
             <button type="button" className="rounded-full border border-raised px-4 py-2" onClick={testAi}>Test</button>
           </div>
         </form>
-        <div className="border-t border-raised pt-4">
-          <h3 className="text-lg">Bring your own agent</h3>
-          <p className="mt-1 text-sm text-mute">Create a token for an external agent. The token is shown once. See Docs for the agent API.</p>
-          <button type="button" className="mt-3 text-sm underline" onClick={createAgentToken}>Create agent token</button>
-          {agentToken && <p className="mt-2 text-sm break-all">Token, shown once: {agentToken}</p>}
-        </div>
       </section>
       <p className="mt-8 text-sm text-mute">Other services</p>
       <div className="mt-4 grid gap-6 lg:grid-cols-[16rem_1fr]">

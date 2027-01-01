@@ -119,6 +119,8 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
   .role-head {{ width: 100%; border-collapse: collapse; }}
   .dates {{ text-align: right; white-space: nowrap; color: #333; width: 28%; vertical-align: top; }}
   .chip {{ display: inline-block; border: 1px solid #111; border-radius: 999px; padding: 1px 8px; margin: 0 6px 6px 0; font-size: 9.5pt; }}
+  html, body {{ height: auto; overflow: visible; }}
+  .role, section {{ break-inside: avoid; }}
   .letter {{ page-break-before: always; }}
   .letter p {{ margin: 0 0 10px; }}
   .letter .band {{ margin: 0 0 12px; }}
@@ -142,6 +144,8 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
   {''.join(exp_html) or '<p>None listed.</p>'}
   <h2>Education</h2>
   {''.join(edu_html) or '<p>None listed.</p>'}
+  <h2>Certifications</h2>
+  <p>{", ".join(escape(sanitize_text(item, 160)) for item in (resume.get("certifications") or [])) or "None listed."}</p>
   <h2>Selected results</h2>
   <ul>{metrics or '<li>None listed.</li>'}</ul>
   </div>
