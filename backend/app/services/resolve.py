@@ -31,6 +31,7 @@ AGGREGATORS = {
     "usajobs",
     "bookmark",
 }
+PUBLIC_REMOTE = {"remoteok", "weworkremotely"}
 ATS_HOSTS = {
     "greenhouse": ("greenhouse.io",),
     "lever": ("lever.co",),
@@ -44,8 +45,6 @@ REDIRECT_HOSTS = (
     "glassdoor.com",
     "ziprecruiter.com",
     "adzuna.com",
-    "remoteok.com",
-    "weworkremotely.com",
     "greenhouse.io",
     "lever.co",
     "ashbyhq.com",
@@ -224,7 +223,7 @@ def resolve_job(job: dict[str, Any]) -> dict[str, Any]:
             "guest_apply": guest or direct in {"greenhouse", "lever", "ashby"},
             "apply_label": apply_label(direct),
         }
-    needs_login = source in AGGREGATORS
+    needs_login = source in AGGREGATORS and source not in PUBLIC_REMOTE
     return {
         "ats_type": "",
         "resolved_apply_url": "",

@@ -14,6 +14,7 @@ WWR_FEEDS = (
     "https://weworkremotely.com/categories/remote-programming-jobs.rss",
     "https://weworkremotely.com/categories/remote-customer-support-jobs.rss",
 )
+MAX_JOBS = 25
 
 
 def _job(**kwargs: Any) -> DiscoveredJob:
@@ -46,6 +47,8 @@ class RemoteOkSource:
                     raw={"attribution": "Remote OK", "listing_url": listing, **item},
                 )
             )
+            if len(jobs) >= MAX_JOBS:
+                break
         return jobs
 
 
@@ -108,4 +111,6 @@ class WeWorkRemotelySource:
                         raw={"attribution": "We Work Remotely", "listing_url": link},
                     )
                 )
+                if len(jobs) >= MAX_JOBS:
+                    return jobs
         return jobs

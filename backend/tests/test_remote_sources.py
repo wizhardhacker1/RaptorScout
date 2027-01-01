@@ -27,3 +27,16 @@ def test_remote_ok_and_wwr_use_recorded_fixtures():
     assert wwr[0].raw["attribution"] == "We Work Remotely"
     assert source_label("remoteok") == "via Remote OK"
     assert source_label("adzuna") == "via Adzuna"
+    unresolved = resolve_job(
+        {
+            "source": "remoteok",
+            "external_id": "no-ats",
+            "company": "Northline Systems",
+            "title": "Remote Support",
+            "url": "https://remoteok.com/remote-jobs/remote-support-northline-9",
+            "apply_url": "https://remoteok.com/remote-jobs/remote-support-northline-9",
+            "description": "customer support",
+        }
+    )
+    assert unresolved["needs_login"] is False
+    assert unresolved["ats_type"] == ""
