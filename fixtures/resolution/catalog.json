@@ -1,0 +1,33 @@
+{
+  "jobs": [
+    {
+      "source": "adzuna",
+      "external_id": "7001",
+      "company": "Helio Works",
+      "title": "Senior Software Engineer",
+      "ats_type": "greenhouse",
+      "resolved_apply_url": "https://boards.greenhouse.io/helioworks/jobs/7001",
+      "guest_apply": true
+    },
+    {
+      "source": "linkedin",
+      "company": "Helio Works",
+      "title": "Staff Engineer",
+      "needs_login": true
+    },
+    {
+      "source": "indeed",
+      "company": "Northwind Clinics",
+      "title": "Registered Nurse",
+      "ats_type": "workday",
+      "resolved_apply_url": "https://northwind.wd1.myworkdayjobs.com/Northwind/job/Registered-Nurse",
+      "guest_apply": true
+    },
+    {
+      "source": "monster",
+      "company": "Closed Portal",
+      "title": "Analyst",
+      "needs_login": true
+    }
+  ]
+}

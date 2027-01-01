@@ -204,13 +204,19 @@ def _sign(secret: str, ts: str, body: bytes) -> str:
     return "sha256=" + digest
 
 
-def test_agent_hmac_replay_and_cap(client):
-    _user(client, "agent@example.com")
-    created = client.post("/api/agent-tokens", json={"name": "bot", "expires_days": 7})
+def test_agent_hmac_replay_and_cap(client, monkeypatch):
+    denied = client.post("/api/agent-tokens", json={"name": "bot", "expires_days": 7})
+    assert denied.status_code in {401, 403}
+    monkeypatch.setenv("ADMIN_EMAILS", "agent-admin@example.com")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    _user(client, "agent-admin@example.com")
+    created = client.post("/api/admin/agents", json={"name": "bot"})
     assert created.status_code == 200, created.text
     token = created.json()["token"]
-    agent_id = created.json()["id"]
-    assert token not in client.get("/api/agent-tokens").text
+    agent_id = created.json()["token_id"]
+    assert token not in client.get("/api/admin/agents").text
     client.post("/api/jobs/discover")
     ts = str(int(time.time() * 1000))
     headers = {

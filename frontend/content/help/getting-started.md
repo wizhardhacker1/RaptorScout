@@ -30,7 +30,7 @@ AI is the first card on Integrations. It powers resume drafting, job-match expla
 - xAI is the default. The default model is `grok-4-1-fast-non-reasoning`.
 - OpenAI and Anthropic use their own keys and model lists.
 - A generic OpenAI-compatible endpoint needs the HTTPS base URL as well as the key and model.
-- Bring your own agent uses an agent token from the same AI card. The token is shown once.
+- Agents are created by an administrator. Users cannot create agent tokens. RaptorScout does not store job-site passwords.
 
 In development and CI, Test uses a mock and does not call a paid model or spend tokens. On a live install, Test asks the provider for its model list with your saved key and does not send a completion. The AI card shows Connected or the reason the test failed. The key is encrypted and is never shown again.
 

@@ -13,7 +13,9 @@ type AppRow = {
   action_reason: string;
   pdf_object_key: string;
   interview_prep: { questions?: string[] };
-  job: { title: string; company: string; source: string; location: string };
+  interview_probability?: { score: number; band: string; label: string; reasons?: string[] };
+  applied_by_agent?: string;
+  job: { title: string; company: string; source: string; location: string; apply_label?: string };
 };
 
 const COLUMNS = [
@@ -21,6 +23,7 @@ const COLUMNS = [
   { id: "applied", label: "Submitted" },
   { id: "viewed", label: "Viewed" },
   { id: "action_required", label: "Action Required" },
+  { id: "needs_login", label: "Needs login (extension coming)" },
   { id: "interview", label: "Interview" },
   { id: "offer", label: "Offer" },
   { id: "hired", label: "Hired" },
@@ -92,10 +95,34 @@ export default function TrackerPage() {
 
   function card(app: AppRow) {
     return (
-      <article key={app.id} className="panel p-4 min-w-0 break-words">
+      <article
+        key={app.id}
+        className="panel p-4 min-w-0 break-words"
+        style={{
+          borderColor:
+            app.interview_probability?.band === "high"
+              ? "#3DDC97"
+              : app.interview_probability?.band === "possible"
+                ? "#F0C14A"
+                : app.interview_probability?.band === "low"
+                  ? "#F0A0A0"
+                  : undefined,
+        }}
+      >
         <div className="text-sm text-mute">{app.job.company}</div>
         <h2 className="text-lg mt-1">{app.job.title}</h2>
+        {app.job.apply_label && <p className="text-sm mt-2">{app.job.apply_label}</p>}
+        {app.status === "needs_login" && <p className="text-sm mt-2">Needs login (extension coming)</p>}
+        {app.applied_by_agent && <p className="text-sm mt-2">Applied by: {app.applied_by_agent}</p>}
         <div className="text-3xl mt-3">{app.match_score}</div>
+        {app.interview_probability?.label && (
+          <p className="mt-2 text-sm">
+            Interview estimate: {app.interview_probability.label} ({app.interview_probability.score}/100). This is an estimate, not a prediction.
+          </p>
+        )}
+        {(app.interview_probability?.reasons || []).slice(0, 2).map((reason) => (
+          <p key={reason} className="text-xs text-mute mt-1">{reason}</p>
+        ))}
         <p className="text-xs text-mute mt-2">{(app.match_explanation || []).slice(0, 2).join(" ")}</p>
         {app.action_reason && <p className="text-xs mt-2">{app.action_reason}</p>}
         {app.pdf_object_key && (

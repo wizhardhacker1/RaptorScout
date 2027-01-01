@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -11,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.audit import audit
 from app.db import get_db
 from app.deps import client_ip, get_current_user, require_csrf, require_mfa
-from app.models import AgentToken, SourceHealth, User, UserIntegration, WatchlistEntry
+from app.models import SourceHealth, User, UserIntegration, WatchlistEntry
 from app.schemas import SourcePauseIn
 from app.services.integrations import load_config, missing_required, public_view, save_integration
 from app.config import get_settings
@@ -334,64 +333,46 @@ def delete_watch(
     return {"deleted": True}
 
 
+def _agents_admin_only() -> None:
+    raise HTTPException(status_code=403, detail="Agents are managed by an administrator")
+
+
 @router.get("/agent-tokens")
-def list_tokens(user: User = Depends(require_mfa), db: Session = Depends(get_db)):
-    rows = db.query(AgentToken).filter(AgentToken.user_id == user.id).all()
-    return [
-        {
-            "id": r.id,
-            "name": r.name,
-            "scopes": r.scopes,
-            "expires_at": r.expires_at.isoformat() if r.expires_at else None,
-            "revoked_at": r.revoked_at.isoformat() if r.revoked_at else None,
-            "last_used_at": r.last_used_at.isoformat() if r.last_used_at else None,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
-        }
-        for r in rows
-    ]
+def list_tokens(user: User = Depends(require_mfa)):
+    _agents_admin_only()
 
 
 @router.post("/agent-tokens")
 def create_token(
     payload: AgentTokenIn,
-    request: Request,
     user: User = Depends(require_mfa),
-    db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
-    from app.crypto import encrypt_secret
+    _agents_admin_only()
 
-    secret = secrets.token_urlsafe(32)
-    row = AgentToken(
-        user_id=user.id,
-        name=payload.name,
-        token_hash=hashlib.sha256(secret.encode()).hexdigest(),
-        secret_encrypted=encrypt_secret(secret),
-        scopes=payload.scopes,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=max(1, min(payload.expires_days, 365))),
-    )
-    db.add(row)
-    db.flush()
-    audit(db, "agent_token_create", row.id, user.id, client_ip(request))
-    db.commit()
-    return {"id": row.id, "token": secret, "expires_at": row.expires_at.isoformat()}
+
+@router.get("/agent-connection")
+def agent_connection(user: User = Depends(require_mfa)):
+    _agents_admin_only()
+
+
+@router.post("/agent-connection/test-packet")
+def send_test_packet(user: User = Depends(require_mfa), _: None = Depends(require_csrf)):
+    _agents_admin_only()
+
+
+@router.post("/agent-connection/regenerate")
+def regenerate_agent(user: User = Depends(require_mfa), _: None = Depends(require_csrf)):
+    _agents_admin_only()
 
 
 @router.delete("/agent-tokens/{token_id}")
 def revoke_token(
     token_id: str,
-    request: Request,
     user: User = Depends(require_mfa),
-    db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
-    row = db.get(AgentToken, token_id)
-    if not row or row.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Not found")
-    row.revoked_at = datetime.now(timezone.utc)
-    audit(db, "agent_token_revoke", token_id, user.id, client_ip(request))
-    db.commit()
-    return {"revoked": True}
+    _agents_admin_only()
 
 
 @router.get("/sources/pauses")

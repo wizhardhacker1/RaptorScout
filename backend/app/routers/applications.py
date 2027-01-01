@@ -9,6 +9,7 @@ from app.schemas import StatusUpdateIn
 from app.services.billing import create_invoice, get_settings_row, invoice_payload, user_accepted
 from app.services.outcomes import InvalidTransition, history, record_status
 from app.services.pipeline import approve_application as approve_and_submit
+from app.services.resolve import apply_label
 from app.services.storage import get_pdf, presign_get
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -28,9 +29,9 @@ def _limit_hired(user_id: str) -> None:
     _HIRED_HITS[user_id] = hits
 
 
-def _serialize(app: Application) -> dict:
+def _serialize(app: Application, probability: dict | None = None) -> dict:
     job = app.job
-    return {
+    payload = {
         "id": app.id,
         "status": app.status,
         "match_score": app.match_score,
@@ -47,6 +48,8 @@ def _serialize(app: Application) -> dict:
         "interview_prep": app.interview_prep or {},
         "submitted_at": app.submitted_at.isoformat() if app.submitted_at else None,
         "created_at": app.created_at.isoformat() if app.created_at else None,
+        "interview_probability": probability or {},
+        "applied_by_agent": app.applied_by_agent or "",
         "job": {
             "id": job.id,
             "source": job.source,
@@ -54,9 +57,40 @@ def _serialize(app: Application) -> dict:
             "title": job.title,
             "location": job.location,
             "url": job.url,
-            "apply_url": job.apply_url,
+            "apply_url": job.resolved_apply_url or job.apply_url,
+            "resolved_apply_url": job.resolved_apply_url or "",
+            "ats_type": job.ats_type or "",
+            "apply_label": apply_label(job.ats_type or ""),
         },
     }
+    return payload
+
+
+def _probability_for(db: Session, user: User, app: Application) -> dict:
+    from app.models import Resume
+    from app.services.probability import interview_probability
+    from app.services.tailor import resume_to_dict
+
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    resume_data = resume_to_dict(resume, user) if resume else {}
+    history = [
+        {"source": row.job.source, "title": row.job.title, "status": row.status}
+        for row in db.query(Application).filter(Application.user_id == user.id, Application.id != app.id).all()
+        if row.job
+    ]
+    job = app.job
+    return interview_probability(
+        match_score=app.match_score or 0,
+        resume=resume_data,
+        job={
+            "title": job.title,
+            "description": job.description,
+            "location": job.location,
+            "remote": job.remote,
+            "source": job.source,
+        },
+        history=history,
+    )
 
 
 @router.get("")
@@ -67,7 +101,7 @@ def list_applications(user: User = Depends(get_current_user), db: Session = Depe
         .order_by(Application.created_at.desc())
         .all()
     )
-    return [_serialize(a) for a in apps]
+    return [_serialize(a, _probability_for(db, user, a)) for a in apps]
 
 
 @router.get("/review-queue")

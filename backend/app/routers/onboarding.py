@@ -135,11 +135,27 @@ async def upload_resume(
     state["resume_draft"] = draft
     user.interview_state = state
     resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    needs_choice = False
     if resume:
         resume.uploaded_text = text[:20000]
         resume.uploaded_profile = profile_from_text(text)
+        from app.routers.resume import apply_uploaded_profile, builder_has_edits
+
+        if builder_has_edits(resume):
+            resume.pending_upload = resume.uploaded_profile
+            needs_choice = True
+        else:
+            apply_uploaded_profile(resume, resume.uploaded_profile, "replace")
     db.commit()
-    return {"parsed": True, "chars": len(text), "excerpt": text[:400], "draft": draft, "worker": "parse_resume_upload"}
+    return {
+        "parsed": True,
+        "chars": len(text),
+        "excerpt": text[:400],
+        "draft": draft,
+        "worker": "parse_resume_upload",
+        "needs_choice": needs_choice,
+        "builder_updated": not needs_choice,
+    }
 
 
 @router.post("/onboarding/resume-confirm")

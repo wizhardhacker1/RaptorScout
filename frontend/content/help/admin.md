@@ -2,15 +2,27 @@
 
 ## Users
 
-Search by email or name. Disable or enable an account, reset a password, or reset MFA. A password reset shows a temporary password once.
+Search by name or email. Filter by role, account status, and trial. Results appear in a table.
 
-Grant trial asks for trial days and trial applications. Those two fields set the length and the application limit of the trial.
+Each row shows the current trial, such as "Trial: 14 days left, 20 applications left" or "No trial". An admin sets trial days and trial applications, then presses Save trial. A confirmation appears after the save. End trial clears the trial.
+
+Disable or enable an account, reset a password, or reset MFA. A password reset shows a temporary password once.
 
 Each user shows a role badge. An admin changes the role with the User / Support / Admin selector and confirms the change.
 
 Support can search users, open a user record, reset a password, reset MFA, open Billing admin, view billing settings, list invoices, export the invoice CSV, and mark an invoice paid or disputed.
 
-Support cannot change roles, disable or enable an account, grant a trial, change billing settings, create invoices for people already marked hired, waive or discount an invoice, open System, or read the admin activity log.
+Support cannot change roles, disable or enable an account, grant a trial, change billing settings, create invoices for people already marked hired, waive or discount an invoice, open System, manage agents, or read the admin activity log.
+
+## Agents
+
+Only an admin can open Agents. Create an agent, give it a name such as a Grok Bot, and copy the instruction block. The token is shown once.
+
+The list shows Connected, Waiting, Paused, or Revoked, the last check-in, and how many packets were claimed, applied, or failed. Pause, resume, regenerate, or revoke an agent from the same page. Send test packet creates a practice packet that agent can claim.
+
+By default an agent serves every user who turned on auto-apply and accepted the terms. You can limit it to selected users or boards. Leave both lists empty to keep the default.
+
+Agents never receive job-site passwords. Packets include the resolved employer apply URL when the public listing exposes Greenhouse, Lever, Ashby, or a Workday guest apply page.
 
 ## Boards
 

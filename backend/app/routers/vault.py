@@ -8,7 +8,7 @@ from app.audit import audit
 from app.crypto import decrypt_secret
 from app.db import get_db
 from app.deps import client_ip, get_current_user, require_csrf, require_mfa
-from app.models import AgentToken, PortalCredential, RecoveryCode, User, UserIntegration
+from app.models import PortalCredential, RecoveryCode, User, UserIntegration
 from app.services.integrations import load_config, public_view, save_integration
 from app.services.notify import notify_user
 
@@ -66,15 +66,6 @@ def vault_status(user: User = Depends(get_current_user), db: Session = Depends(g
             }
         )
     tokens = []
-    for row in db.query(AgentToken).filter(AgentToken.user_id == user.id).all():
-        tokens.append(
-            {
-                "id": row.id,
-                "name": row.name,
-                "expires_at": row.expires_at.isoformat() if row.expires_at else None,
-                "revoked": bool(row.revoked_at),
-            }
-        )
     remaining = (
         db.query(RecoveryCode)
         .filter(RecoveryCode.user_id == user.id, RecoveryCode.used_at.is_(None))

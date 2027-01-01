@@ -1,5 +1,6 @@
 import base64
 import io
+from pathlib import Path
 
 import pyotp
 
@@ -145,6 +146,15 @@ def test_support_cannot_disable_users_and_trial_expiry_shows(client, monkeypatch
     granted = client.post(f"/api/admin/users/{user_id}/trial", json={"days": 7, "applications": 3})
     assert granted.status_code == 200, granted.text
     assert granted.json()["user"]["trial"]["active"] is True
+    assert granted.json()["user"]["trial"]["label"].startswith("Trial:")
+    filtered = client.get("/api/admin/users?q=trial@example.com&trial=active&status=active")
+    assert filtered.status_code == 200
+    assert filtered.json()["users"][0]["id"] == user_id
+    ended = client.post(f"/api/admin/users/{user_id}/trial/end")
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["user"]["trial"]["label"] == "No trial"
+    granted = client.post(f"/api/admin/users/{user_id}/trial", json={"days": 7, "applications": 3})
+    assert granted.json()["user"]["trial"]["active"] is True
     role = client.post(f"/api/admin/users/{user_id}/role", json={"role": "support"})
     assert role.status_code == 200
 
@@ -168,6 +178,41 @@ def test_support_cannot_disable_users_and_trial_expiry_shows(client, monkeypatch
     assert me["trial"]["expired"] is True
     denied = client.post(f"/api/admin/users/{user_id}/disable")
     assert denied.status_code == 403
+    get_settings.cache_clear()
+
+
+def test_trial_days_and_applications_persist_after_reload(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAILS", "trial-admin@example.com")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    _register_mfa(client, "trial-user@example.com")
+    client.post("/api/auth/logout")
+    refresh_csrf(client)
+    _register_mfa(client, "trial-admin@example.com")
+    listed = client.get("/api/admin/users?q=trial-user@example.com")
+    user_id = listed.json()["users"][0]["id"]
+    saved = client.post(f"/api/admin/users/{user_id}/trial", json={"days": 30, "applications": 8})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["user"]["trial"]["days"] == 30
+    assert saved.json()["user"]["trial"]["application_limit"] == 8
+    reloaded = client.get("/api/admin/users?q=trial-user@example.com")
+    trial = reloaded.json()["users"][0]["trial"]
+    assert trial["days"] == 30
+    assert trial["application_limit"] == 8
+    rejected = client.post(f"/api/admin/users/{user_id}/trial", json={"days": 0, "applications": 8})
+    assert rejected.status_code == 422
+    assert rejected.json()["detail"]
+    still = client.get("/api/admin/users?q=trial-user@example.com").json()["users"][0]["trial"]
+    assert still["days"] == 30
+    assert still["application_limit"] == 8
+    page = (Path(__file__).resolve().parents[2] / "frontend" / "app" / "admin" / "users" / "page.tsx").read_text()
+    assert "user.trial.days" in page
+    assert "user.trial.application_limit" in page
+    assert "Enter trial days and trial applications as whole numbers of at least 1." in page
+    assert "setNote(err instanceof Error ? err.message" in page
+    api_source = (Path(__file__).resolve().parents[2] / "frontend" / "lib" / "api.ts").read_text()
+    assert "readableError" in api_source
     get_settings.cache_clear()
 
 

@@ -83,6 +83,7 @@ def discover_for_user(db: Session, user: User) -> int:
             pref_data[key] = list(dict.fromkeys([*(pref_data.get(key) or []), *values]))
     pref_data["keys"] = _user_keys(db, user.id)
     resume_data, _source = merge_resume_sources(resume, user)
+    resume_data["behavioral_qa"] = resume.behavioral_qa or []
     if not resume.current_version_id:
         create_version(db, user, resume, "Initial master resume")
     created = 0
@@ -134,6 +135,9 @@ def discover_for_user(db: Session, user: User) -> int:
                 )
                 db.add(job)
                 db.flush()
+            from app.services.resolve import store_resolution
+
+            store_resolution(job)
             existing = (
                 db.query(Application)
                 .filter(Application.user_id == user.id, Application.job_id == job.id)
@@ -235,8 +239,12 @@ def job_payload(job: Job) -> dict:
         "company": job.company,
         "description": job.description,
         "source": job.source,
-        "apply_url": job.apply_url,
+        "apply_url": job.resolved_apply_url or job.apply_url,
         "url": job.url,
+        "resolved_apply_url": job.resolved_apply_url,
+        "ats_type": job.ats_type,
+        "needs_login": job.needs_login,
+        "guest_apply": job.guest_apply,
     }
 
 
@@ -265,6 +273,11 @@ def store_materials(db: Session, user: User, app: Application, job: Job, resume_
 def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> None:
     job_data = job_payload(job)
     if not store_materials(db, user, app, job, resume_data):
+        return
+    if job.needs_login:
+        app.status = "needs_login"
+        app.action_reason = "Needs login (extension coming)"
+        _event(db, app, "needs_login", job.source)
         return
     tailored = app.tailored_resume or {}
     _event(db, app, "tailored", app.pdf_object_key or "")
@@ -386,9 +399,27 @@ def submit_application(db: Session, user: User, app: Application, commit: bool =
     board_reason = board_block_reason(
         db,
         user,
-        {"source": job.source, "company": job.company, "url": job.url, "apply_url": job.apply_url},
+        {
+            "source": job.ats_type or job.source,
+            "company": job.company,
+            "url": job.url,
+            "apply_url": job.resolved_apply_url or job.apply_url,
+            "ats_type": job.ats_type,
+            "resolved_apply_url": job.resolved_apply_url,
+            "guest_apply": job.guest_apply,
+            "needs_login": job.needs_login,
+        },
         applying=True,
     )
+    if job.source and job.ats_type and job.source != job.ats_type:
+        origin_reason = board_block_reason(
+            db,
+            user,
+            {"source": job.source, "company": job.company, "url": job.url, "apply_url": job.url},
+            applying=False,
+        )
+        if origin_reason:
+            board_reason = origin_reason
     if board_reason:
         app.status = "action_required"
         app.action_reason = board_reason[:200]
@@ -411,19 +442,38 @@ def submit_application(db: Session, user: User, app: Application, commit: bool =
         if commit:
             db.commit()
         return app
-    if is_manual_source({"source": job.source, "url": job.url, "apply_url": job.apply_url}):
-        app.status = "action_required"
-        app.action_reason = "manual source requires agent or user submit"
+    if job.needs_login:
+        app.status = "needs_login"
+        app.action_reason = "Needs login (extension coming)"
+        if commit:
+            db.commit()
+        return app
+    apply_source = job.ats_type or job.source
+    apply_url = job.resolved_apply_url or job.apply_url
+    if is_manual_source(
+        {
+            "source": job.source,
+            "url": job.url,
+            "apply_url": apply_url,
+            "ats_type": job.ats_type,
+            "resolved_apply_url": job.resolved_apply_url,
+            "guest_apply": job.guest_apply,
+            "needs_login": job.needs_login,
+        }
+    ):
+        app.status = "needs_login" if job.source in {"linkedin", "indeed", "monster", "glassdoor", "ziprecruiter", "bookmark"} else "action_required"
+        app.action_reason = "Needs login (extension coming)" if app.status == "needs_login" else "manual source requires agent or user submit"
         if commit:
             db.commit()
         return app
     result = apply_to_job(
         {
-            "source": job.source,
-            "apply_url": job.apply_url,
+            "source": apply_source,
+            "apply_url": apply_url,
             "url": job.url,
             "title": job.title,
             "company": job.company,
+            "guest_apply": job.guest_apply,
         },
         pdf,
         {"full_name": user.full_name, "email": user.email, "phone": user.phone},

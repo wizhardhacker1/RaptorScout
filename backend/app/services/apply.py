@@ -22,6 +22,7 @@ PORTAL_HOSTS = {
     "greenhouse": ["greenhouse.io", "boards.greenhouse.io"],
     "lever": ["lever.co", "jobs.lever.co"],
     "ashby": ["ashbyhq.com", "jobs.ashbyhq.com"],
+    "workday": ["myworkdayjobs.com", "workday.com"],
     "fixture": [],
 }
 
@@ -44,6 +45,15 @@ def apply_to_job(job: dict[str, Any], resume_pdf: bytes, applicant: dict[str, An
     if source == "fixture":
         # Deterministic local apply used by smoke tests. Does not drive a browser.
         return ApplyResult(status="applied", reason="fixture source auto-apply")
+
+    from app.sources.http import fixtures_enabled
+
+    if fixtures_enabled() and source in {"greenhouse", "lever", "ashby", "workday"}:
+        if source == "workday" and not job.get("guest_apply"):
+            return ApplyResult(status="action_required", reason="Workday guest apply is not available")
+        if apply_url and hostname_allowed(apply_url, PORTAL_HOSTS[source]):
+            return ApplyResult(status="applied", reason=f"recorded {source} apply")
+        return ApplyResult(status="action_required", reason="apply URL host is not allowlisted")
 
     if source not in PORTAL_HOSTS:
         return ApplyResult(status="action_required", reason=f"unsupported source {source}")

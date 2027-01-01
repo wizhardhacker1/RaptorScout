@@ -34,6 +34,17 @@ export async function ensureCsrf(): Promise<string> {
   return data.csrf_token as string;
 }
 
+function readableError(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (item && typeof item === "object" && "msg" in item ? String((item as { msg: string }).msg) : ""))
+      .filter(Boolean);
+    if (messages.length) return messages.join(" ");
+  }
+  return "The request failed.";
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const headers = new Headers(init.headers);
@@ -50,7 +61,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       /* ignore */
     }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    throw new Error(readableError(detail));
   }
   if (res.status === 204) return undefined as T;
   const ct = res.headers.get("content-type") || "";

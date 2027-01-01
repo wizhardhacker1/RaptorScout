@@ -14,13 +14,14 @@ def resume_to_dict(resume, user) -> dict[str, Any]:
         "headline": resume.headline,
         "summary_html": resume.summary_html,
         "location": resume.location,
-        "email": resume.email or user.email,
+        "email": user.email,
         "phone": resume.phone or user.phone,
         "website": resume.website,
         "experience": resume.experience or [],
         "education": resume.education or [],
         "skills": resume.skills or [],
         "metrics": resume.metrics or [],
+        "certifications": getattr(resume, "certifications", None) or [],
         "behavioral_qa": resume.behavioral_qa or [],
         "master_version_id": getattr(resume, "current_version_id", "") or "",
     }
@@ -56,7 +57,9 @@ def merge_resume_sources(resume, user) -> tuple[dict[str, Any], str]:
         for key in ("headline", "summary_html", "experience", "education", "skills")
     )
     merged = dict(builder)
-    if uploaded:
+    merged["full_name"] = user.full_name
+    merged["email"] = user.email
+    if uploaded and not has_builder:
         if not _filled(merged.get("headline")) and uploaded.get("headline"):
             merged["headline"] = uploaded["headline"]
         if not _filled(merged.get("summary_html")) and uploaded.get("summary"):
@@ -67,8 +70,6 @@ def merge_resume_sources(resume, user) -> tuple[dict[str, Any], str]:
             merged["education"] = uploaded["education"]
         if not _filled(merged.get("skills")) and uploaded.get("skills"):
             merged["skills"] = uploaded["skills"]
-        if not _filled(merged.get("email")) and uploaded.get("email"):
-            merged["email"] = uploaded["email"]
         if not _filled(merged.get("phone")) and uploaded.get("phone"):
             merged["phone"] = uploaded["phone"]
     if has_upload and has_builder:
@@ -185,6 +186,11 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
             + " ".join(part for part in [top.get("title") or "", f"at {top.get('company')}" if top.get("company") else ""] if part)
             + "."
         )
+    answered = [item for item in (resume.get("behavioral_qa") or []) if (item.get("a") or "").strip()]
+    if answered:
+        letter_bits.append("From my own answers: " + sanitize_text(answered[0].get("a") or "", 280))
+    tailored["full_name"] = resume.get("full_name") or tailored.get("full_name")
+    tailored["email"] = resume.get("email") or tailored.get("email")
     tailored["cover_letter"] = " ".join(letter_bits)
     tailored["qa_answers"] = resume.get("behavioral_qa") or []
     return tailored
