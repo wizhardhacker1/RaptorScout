@@ -141,6 +141,22 @@ def test_integrations_never_echo_and_watchlist(client):
     assert "secret-key-9999" not in listed.text
     tested = client.post("/api/integrations/adzuna/test")
     assert tested.json()["mode"] == "fixture"
+    missing = client.put("/api/integrations/smtp", json={"config": {"host": "smtp.example.com"}})
+    assert missing.status_code == 400
+    llm = client.put("/api/integrations/llm", json={"config": {"provider": "xai", "api_key": "xai-secret-key-4242", "model": "grok-4-1-fast-non-reasoning"}})
+    assert llm.status_code == 200, llm.text
+    assert "xai-secret-key-4242" not in llm.text
+    llm_test = client.post("/api/integrations/llm/test")
+    assert llm_test.status_code == 200, llm_test.text
+    assert llm_test.json()["mode"] == "fixture"
+    assert "tokens" in llm_test.json()["detail"]
+    assert "xai-secret-key-4242" not in client.get("/api/integrations").text
+    smtp = client.put(
+        "/api/integrations/smtp",
+        json={"config": {"host": "smtp.example.com", "port": "587", "security": "starttls", "from_addr": "jobs@example.com"}},
+    )
+    assert smtp.status_code == 200, smtp.text
+    assert "password" not in smtp.text
     bad = client.post("/api/watchlist", json={"source": "greenhouse", "slug": "../etc"})
     assert bad.status_code == 400
     ok = client.post("/api/watchlist", json={"source": "greenhouse", "slug": "aether"})

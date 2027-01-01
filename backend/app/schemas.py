@@ -74,6 +74,7 @@ class ResumeConfirmIn(BaseModel):
     summary: str = Field(default="", max_length=2000)
     skills: list[str] = []
     location: str = Field(default="", max_length=200)
+    education: list[dict] = []
 
 
 class StatusUpdateIn(BaseModel):

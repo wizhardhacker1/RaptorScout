@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
@@ -32,6 +33,7 @@ export default function TrackerPage() {
   const [view, setView] = useState<"kanban" | "table">("kanban");
   const [error, setError] = useState("");
   const [feeType, setFeeType] = useState("");
+  const router = useRouter();
 
   async function load() {
     const rows = await api<AppRow[]>("/api/applications");
@@ -63,7 +65,7 @@ export default function TrackerPage() {
   }
 
   async function openPdf(id: string) {
-    window.open(`/api/applications/${id}/pdf/download`, "_blank");
+    router.push(`/applications/${id}/materials`);
   }
 
   async function markHired(id: string) {
@@ -110,9 +112,10 @@ export default function TrackerPage() {
       </div>
       {error && <p className="mt-4">{error}</p>}
       {view === "kanban" ? (
-        <div className="mt-8 grid grid-cols-4 gap-4 items-start">
+        <div className="mt-8 flex gap-4 overflow-x-auto pb-4 items-start">
           {COLUMNS.map((col) => (
-            <div key={col.id} className="space-y-3">
+            <div key={col.id} className="w-72 shrink-0 space-y-3">
+              <h2 className="text-sm text-mute">{col.label}</h2>
               {apps
                 .filter((a) => a.status === col.id)
                 .map((app) => (

@@ -8,7 +8,13 @@ from app.models import Resume, User
 from app.llm.provider import provider_for_user
 from app.schemas import OnboardingProfileIn, ResumeConfirmIn
 from app.services.interview import build_resume_from_answers, next_question, record_answer
-from app.services.resume_parse import MAX_BYTES, ResumeParseError, parse_resume_isolated
+from app.services.resume_parse import (
+    MAX_BYTES,
+    ResumeParseError,
+    education_from_text,
+    parse_resume_isolated,
+    skills_from_text,
+)
 from app.services.taxonomy import keywords_for, load_taxonomy, search_occupations
 from app.services.versions import create_version
 
@@ -112,10 +118,13 @@ async def upload_resume(
             summary = drafted.strip()[:400]
     except Exception:
         summary = text[:400]
+    skills = skills_from_text(text)
+    education = education_from_text(text)
     draft = {
         "headline": text.split(".", 1)[0][:120],
         "summary": summary,
-        "skills": [],
+        "skills": skills,
+        "education": education,
         "location": "",
         "excerpt": text[:400],
         "provider": getattr(provider, "name", "none"),
@@ -141,6 +150,8 @@ def confirm_resume(
     resume.summary_html = f"<p>{safe_summary}</p>"
     resume.skills = payload.skills
     resume.location = payload.location
+    if payload.education:
+        resume.education = payload.education
     create_version(db, user, resume, "Confirmed uploaded resume draft")
     db.commit()
     return {"confirmed": True, "headline": resume.headline}

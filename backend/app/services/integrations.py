@@ -25,9 +25,38 @@ PUBLIC_FIELDS = {
     "llm": ["base_url", "model", "provider"],
     "webhook": ["url"],
     "sms": ["from_number"],
-    "smtp": ["host", "port", "username", "from_addr"],
+    "smtp": ["host", "port", "username", "from_addr", "security"],
     "usajobs": ["email"],
+    "adzuna": ["app_id"],
 }
+
+REQUIRED_FIELDS = {
+    "llm": ["api_key"],
+    "adzuna": ["app_id", "app_key"],
+    "jooble": ["api_key"],
+    "careerjet": ["affiliate_id"],
+    "usajobs": ["email", "api_key"],
+    "muse": [],
+    "webhook": ["url"],
+    "sms": ["account_sid", "auth_token", "from_number"],
+    "smtp": ["host", "port", "from_addr", "security"],
+}
+
+
+def missing_required(provider: str, config: dict[str, Any]) -> list[str]:
+    missing = []
+    for field in REQUIRED_FIELDS.get(provider, []):
+        if config.get(field) in (None, ""):
+            missing.append(field)
+    if provider == "smtp" and str(config.get("security") or "") not in {"starttls", "ssl", "none"}:
+        missing.append("security")
+    if provider == "llm":
+        chosen = str(config.get("provider") or "xai")
+        if chosen not in {"xai", "openai", "anthropic", "openai_compat"}:
+            missing.append("provider")
+        if chosen == "openai_compat" and not config.get("base_url"):
+            missing.append("base_url")
+    return missing
 
 
 def last4(value: str) -> str:

@@ -13,8 +13,14 @@ from app.db import get_db
 from app.deps import client_ip, get_current_user, require_csrf, require_mfa
 from app.models import AgentToken, SourceHealth, User, UserIntegration, WatchlistEntry
 from app.schemas import SourcePauseIn
-from app.services.integrations import public_view, save_integration
+from app.services.integrations import load_config, missing_required, public_view, save_integration
+from app.config import get_settings
 from app.sources.http import PROVIDER_HOSTS, assert_allowed, fixtures_enabled
+
+
+def get_settings_force_mock() -> bool:
+    settings = get_settings()
+    return bool(settings.llm_force_mock or settings.testing)
 
 router = APIRouter(tags=["integrations"])
 
@@ -59,6 +65,26 @@ def put_integration(
     if provider not in PROVIDERS:
         raise HTTPException(status_code=400, detail="Unknown provider")
     config = dict(payload.config or {})
+    existing = (
+        db.query(UserIntegration)
+        .filter(UserIntegration.user_id == user.id, UserIntegration.provider == provider)
+        .one_or_none()
+    )
+    if existing:
+        previous = load_config(existing)
+        for field, value in previous.items():
+            if config.get(field) in (None, ""):
+                config[field] = value
+    if provider == "llm":
+        config["provider"] = str(config.get("provider") or "xai")
+        from app.llm.provider import resolve_llm_config
+
+        _chosen, base, model, _key = resolve_llm_config(config)
+        config["base_url"] = config.get("base_url") or base
+        config["model"] = config.get("model") or model
+    missing = missing_required(provider, config)
+    if missing:
+        raise HTTPException(status_code=400, detail="Missing required fields: " + ", ".join(missing))
     if provider == "webhook":
         from app.ssrf import SSRFError, validate_public_url
 
@@ -68,14 +94,20 @@ def put_integration(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         config["signing_secret"] = config.get("signing_secret") or secrets.token_urlsafe(24)
     if provider == "llm":
+        from app.llm.provider import resolve_llm_config
         from app.ssrf import SSRFError, validate_public_url
 
-        base = str(config.get("base_url") or "")
-        if base:
+        config["provider"] = str(config.get("provider") or "xai")
+        _provider, base, model, _key = resolve_llm_config(config)
+        if config["provider"] != "openai_compat":
+            base = resolve_llm_config({"provider": config["provider"]})[1]
+        config["base_url"] = base
+        config["model"] = model
+        if config["provider"] == "openai_compat":
             try:
                 validate_public_url(base, allowed_schemes=("https",))
             except SSRFError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise HTTPException(status_code=400, detail="AI endpoint must be a public HTTPS URL") from exc
     row = save_integration(db, user.id, provider, config)
     audit(db, "key_rotate" if row.rotated_at else "key_create", provider, user.id, client_ip(request), purpose="integration", credential_id=row.id, actor="user")
     db.commit()
@@ -101,23 +133,80 @@ def test_integration(
     if not row:
         raise HTTPException(status_code=404, detail="Not configured")
     row.last_test_at = datetime.now(timezone.utc)
-    if fixtures_enabled():
+    if fixtures_enabled() or provider == "llm" and (
+        get_settings_force_mock()
+    ):
         row.status = "connected"
         row.last_success_at = row.last_test_at
         row.last_error = ""
         audit(db, "integration_test", f"{provider}:fixture", user.id, client_ip(request))
         db.commit()
-        return {"ok": True, "mode": "fixture", "provider": provider}
-    hosts = PROVIDER_HOSTS.get(provider) or []
-    if provider == "llm":
-        base = (row.public_meta or {}).get("base_url") or ""
+        return {"ok": True, "mode": "fixture", "provider": provider, "detail": "Test used the mock provider and did not spend tokens."}
+    if provider == "smtp":
+        import smtplib
+
+        config = load_config(row)
+        host = str(config.get("host") or "")
+        port = int(config.get("port") or 587)
+        security = str(config.get("security") or "starttls")
         try:
-            assert_allowed(base.rstrip("/") + "/models", [base.split("/")[2]] if "://" in base else [])
+            if security == "ssl":
+                client = smtplib.SMTP_SSL(host, port, timeout=10)
+            else:
+                client = smtplib.SMTP(host, port, timeout=10)
+            with client:
+                if security == "starttls":
+                    client.starttls()
+                if config.get("username"):
+                    client.login(str(config.get("username")), str(config.get("password") or ""))
         except Exception as exc:  # noqa: BLE001
             row.status = "failing"
-            row.last_error = str(exc)[:300]
+            row.last_error = "SMTP connection failed"
             db.commit()
-            raise HTTPException(status_code=400, detail="LLM host failed allow-list") from exc
+            raise HTTPException(status_code=400, detail="SMTP connection failed") from exc
+        row.status = "connected"
+        row.last_success_at = row.last_test_at
+        row.last_error = ""
+        audit(db, "integration_test", provider, user.id, client_ip(request))
+        db.commit()
+        return {"ok": True, "mode": "live", "provider": provider}
+    hosts = PROVIDER_HOSTS.get(provider) or []
+    if provider == "llm":
+        from app.llm.provider import resolve_llm_config
+        from app.ssrf import SSRFError, validate_public_url
+
+        config = load_config(row)
+        chosen, base, _model, api_key = resolve_llm_config(config)
+        try:
+            validate_public_url(base, allowed_schemes=("https",))
+            import httpx
+
+            if chosen == "anthropic":
+                headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+                url = base.rstrip("/") + "/v1/models"
+            else:
+                headers = {"Authorization": f"Bearer {api_key}"}
+                url = base.rstrip("/") + "/models"
+            with httpx.Client(timeout=15.0) as client:
+                response = client.get(url, headers=headers)
+            if response.status_code >= 400:
+                raise HTTPException(status_code=400, detail="The AI provider rejected the key or model list request")
+        except HTTPException:
+            row.status = "failing"
+            row.last_error = "The AI provider rejected the key or model list request"
+            db.commit()
+            raise
+        except (SSRFError, Exception) as exc:
+            row.status = "failing"
+            row.last_error = "Could not reach the AI provider"
+            db.commit()
+            raise HTTPException(status_code=400, detail="Could not reach the AI provider") from exc
+        row.status = "connected"
+        row.last_success_at = row.last_test_at
+        row.last_error = ""
+        audit(db, "integration_test", provider, user.id, client_ip(request))
+        db.commit()
+        return {"ok": True, "mode": "live", "provider": provider, "detail": "Model list request succeeded. No completion tokens were used."}
     elif hosts:
         try:
             assert_allowed(f"https://{hosts[0]}/", hosts)

@@ -174,8 +174,12 @@ def test_audit_chain_and_activity_export(client):
 def test_minor_safe_and_resume_parse():
     assert minor_blocked({"title": "Bartender", "description": "evening shifts"})
     assert minor_blocked({"title": "Cashier", "description": "front end"}) == ""
-    pdf = b"%PDF-1.4\n(Hello resume text)\n%%EOF"
-    assert "Hello resume text" in parse_resume_bytes("resume.pdf", pdf)
+    from pathlib import Path
+
+    pdf = (Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "sample_resume.pdf").read_bytes()
+    text = parse_resume_bytes("resume.pdf", pdf)
+    assert "Python" in text
+    assert "Associate" in text
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         archive.writestr("word/document.xml", "<w:t>Campus job</w:t>")
