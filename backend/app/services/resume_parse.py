@@ -262,6 +262,12 @@ def profile_from_text(text: str) -> dict:
     summary_lines = sections.get("summary") or sections.get("profile") or []
     email_match = re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text or "")
     phone_match = re.search(r"\+?\d[\d\s().-]{7,}\d", text or "")
+    location = ""
+    for line in header:
+        match = re.search(r"\b([A-Z][A-Za-z .'-]+,\s*[A-Z]{2})\b", line)
+        if match:
+            location = match.group(1)
+            break
     return {
         "headline": headline,
         "summary": " ".join(summary_lines)[:800],
@@ -272,6 +278,7 @@ def profile_from_text(text: str) -> dict:
         "certifications": certs,
         "email": email_match.group(0) if email_match else "",
         "phone": phone_match.group(0).strip() if phone_match else "",
+        "location": location,
     }
 
 

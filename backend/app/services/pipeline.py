@@ -69,6 +69,7 @@ def prefs_dict(prefs: JobPreference | None) -> dict:
         "pay_period": prefs.pay_period or "salary",
         "job_types": prefs.job_types or [],
         "career_profiles": prefs.career_profiles or [],
+        "target_roles": prefs.target_roles or [],
         "location_label": prefs.location_label or "",
         "location_city": prefs.location_city or "",
         "location_state": prefs.location_state or "",
@@ -112,7 +113,15 @@ def discover_for_user(db: Session, user: User) -> int:
         found = 0
         error = ""
         try:
-            discovered_jobs = source.fetch(pref_data)
+            from app.services.target_roles import search_queries
+
+            queries = search_queries(pref_data)
+            if fixtures_enabled() or len(queries) <= 1:
+                discovered_jobs = source.fetch({**pref_data, "target_titles": queries or pref_data.get("target_titles") or []})
+            else:
+                discovered_jobs = []
+                for query in queries:
+                    discovered_jobs.extend(source.fetch({**pref_data, "target_titles": [query]}))
         except Exception as exc:  # noqa: BLE001
             discovered_jobs = []
             error = str(exc)
@@ -259,7 +268,7 @@ def job_payload(job: Job) -> dict:
     }
 
 
-MATERIALS_VERSION = 4
+MATERIALS_VERSION = 5
 UNSUBMITTED = {"queued", "action_required", "needs_login"}
 
 

@@ -31,6 +31,8 @@ def _serialize(resume: Resume) -> dict:
         "suggested_skills": resume.suggested_skills or [],
         "candidate_graph": resume.candidate_graph or {},
         "ai_note": resume.ai_note or "",
+        "field_provenance": resume.field_provenance or {},
+        "profile_suggestions": resume.profile_suggestions or {},
         "behavioral_qa": resume.behavioral_qa or [],
         "behavioral_profile": resume.behavioral_profile or {},
         "pending_upload": bool(resume.pending_upload),
@@ -78,6 +80,10 @@ def put_resume(
         db.add(resume)
         db.flush()
     _apply(resume, payload)
+    provenance = dict(resume.field_provenance or {})
+    for field in ("headline", "summary_html", "location", "email", "phone", "website", "experience", "education", "skills", "certifications", "projects"):
+        provenance[field] = "user-entered"
+    resume.field_provenance = provenance
     version = create_version(db, user, resume, payload.change_note or "Saved master resume")
     from app.llm.provider import provider_for_user
     from app.services.candidate_graph import refresh_candidate

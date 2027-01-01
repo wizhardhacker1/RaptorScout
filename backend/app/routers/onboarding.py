@@ -144,7 +144,9 @@ async def upload_resume(
             resume.pending_upload = resume.uploaded_profile
             needs_choice = True
         else:
-            apply_uploaded_profile(resume, resume.uploaded_profile, "replace")
+            from app.services.profile_merge import apply_resume_parse
+
+            apply_resume_parse(resume, resume.uploaded_profile)
             from app.services.versions import create_version
             from app.services.pipeline import refresh_unsubmitted_materials
             from app.services.skill_suggest import suggest_skills
@@ -250,15 +252,38 @@ def save_onboarding_profile(
         if home["label"]:
             prefs.locations = [home["label"]]
             prefs.remote_only = prefs.work_settings == ["remote"]
-    built = build_resume_from_answers(answers, user.full_name, user.email, provider_for_user(db, user.id))
     resume = db.query(Resume).filter(Resume.user_id == user.id).one()
-    resume.headline = built["headline"]
-    resume.summary_html = built["summary_html"]
-    resume.location = built["location"]
-    resume.experience = built["experience"]
-    resume.education = built["education"]
-    resume.skills = built["skills"]
-    create_version(db, user, resume, "Built from onboarding choices")
+    from app.services.profile_merge import filled
+    from app.services.target_roles import normalize_roles, role_titles
+
+    if prefs:
+        roles = normalize_roles([{"title": item, "source": "user-entered"} for item in selected])
+        prefs.target_roles = roles
+        prefs.target_titles = role_titles(roles)
+        if payload.salary_band and not prefs.min_pay:
+            digits = "".join(ch for ch in payload.salary_band.split("-")[0] if ch.isdigit())
+            prefs.min_pay = int(digits or 0)
+            prefs.min_salary = prefs.min_pay
+    built = {
+        "headline": resume.headline,
+        "summary_html": resume.summary_html,
+        "location": resume.location or (home["label"] if home else ""),
+        "experience": resume.experience or [],
+        "education": resume.education or [],
+        "skills": resume.skills or [],
+    }
+    if not filled(resume.location) and home.get("label"):
+        resume.location = home["label"]
+        built["location"] = resume.location
+    if not filled(resume.experience):
+        generated = build_resume_from_answers(answers, user.full_name, user.email, provider_for_user(db, user.id))
+        resume.headline = resume.headline or generated["headline"]
+        resume.summary_html = resume.summary_html or generated["summary_html"]
+        resume.experience = generated["experience"]
+        resume.education = resume.education or generated["education"]
+        resume.skills = resume.skills or generated["skills"]
+        built = generated
+    create_version(db, user, resume, "Saved onboarding profile without replacing resume fields")
     db.commit()
     return {"complete": True, "resume": built}
 

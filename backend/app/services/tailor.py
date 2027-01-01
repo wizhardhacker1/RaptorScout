@@ -198,13 +198,25 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
             candidate = ""
             tailored_note = f"AI error: {str(exc)[:160]}. Used the resume summary."
 
+    from app.services.requirements import extract_requirements, map_requirements, tailor_to_requirements
+
+    mapped = map_requirements(extract_requirements(job, llm), resume)
+    emphasized = tailor_to_requirements({**resume, "experience": experience_sorted, "skills": skills_sorted}, mapped)
+    met = [item["text"] for item in mapped if item.get("status") == "met"]
+    if met:
+        summary = f"{summary} Requirements already evidenced: {', '.join(met[:4])}."
+
     tailored = dict(resume)
     tailored["summary_html"] = sanitize_html(f"<p>{sanitize_text(summary, 1200)}</p>")
-    tailored["skills"] = skills_sorted or list(resume.get("skills") or [])
-    tailored["experience"] = experience_sorted or list(resume.get("experience") or [])
-    tailored["education"] = list(resume.get("education") or [])
-    tailored["certifications"] = list(resume.get("certifications") or [])
-    tailored["projects"] = list(resume.get("projects") or [])
+    tailored["skills"] = emphasized.get("skills") or skills_sorted or list(resume.get("skills") or [])
+    tailored["experience"] = emphasized.get("experience") or experience_sorted or list(resume.get("experience") or [])
+    from app.services.requirements import keep_full_resume
+
+    tailored = keep_full_resume(resume, tailored)
+    tailored["requirements_match"] = mapped
+    tailored["education"] = tailored.get("education") or list(resume.get("education") or [])
+    tailored["certifications"] = tailored.get("certifications") or list(resume.get("certifications") or [])
+    tailored["projects"] = tailored.get("projects") or list(resume.get("projects") or [])
     tailored["metrics"] = list(resume.get("metrics") or [])
     tailored["phone"] = resume.get("phone") or ""
     tailored["location"] = resume.get("location") or ""
@@ -221,6 +233,8 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
         letter_bits.append(base_summary)
     if relevant:
         letter_bits.append("My resume lists " + ", ".join(relevant) + ".")
+    if met:
+        letter_bits.append("I can support these posting requirements from my record: " + ", ".join(met[:4]) + ".")
     if experience_sorted and (experience_sorted[0].get("company") or experience_sorted[0].get("title")):
         top = experience_sorted[0]
         letter_bits.append(

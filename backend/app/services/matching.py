@@ -46,9 +46,12 @@ def score_job_detailed(
         return 0, [breakdown["skip_reason"]], breakdown
     rules.append(_rule("blacklist", True, 0, 0, "Company is not blacklisted."))
 
-    titles = [t.lower() for t in (prefs.get("target_titles") or []) if t]
+    from app.services.target_roles import match_role, normalize_roles, role_titles
+
+    roles = normalize_roles(prefs.get("target_roles") or [])
+    titles = [t.lower() for t in (role_titles(roles) or prefs.get("target_titles") or []) if t]
     job_title = (job.get("title") or "").lower()
-    title_hit = any(t in job_title or job_title in t for t in titles) if titles else True
+    title_hit = any(t in job_title or job_title in t or any(part in job_title for part in t.split() if len(part) > 3) for t in titles) if titles else True
     if titles:
         contrib = 35 if title_hit else 0
         score += contrib
@@ -64,22 +67,14 @@ def score_job_detailed(
         rules.append(_rule("title", True, 20, 20, "No target titles set; title scored neutrally."))
         explanation.append("No target titles set; title scored neutrally.")
 
-    from app.services.career_profiles import best_profile
-
-    profiles = [item for item in (prefs.get("career_profiles") or []) if item]
-    matched_profile, profile_hits = best_profile(profiles, job) if profiles else ("", [])
-    if profiles:
-        profile_pts = 20 if matched_profile and profile_hits else 0
+    matched_role, role_hits = match_role(roles, job) if roles else ("", 0)
+    matched_profile = matched_role
+    if roles:
+        profile_pts = 20 if matched_role and role_hits else 0
         score += profile_pts
-        detail = (
-            f"Matched profile: {matched_profile}."
-            if profile_pts
-            else "Job does not match any selected career profile."
-        )
-        rules.append(_rule("profile", bool(profile_pts), 20, profile_pts, detail))
+        detail = f"Matched role: {matched_role}." if profile_pts else "Job does not match any target role."
+        rules.append(_rule("role", bool(profile_pts), 20, profile_pts, detail))
         explanation.append(detail)
-    else:
-        matched_profile = ""
 
     graph = resume.get("candidate_graph") or {}
     skills = [s.lower() for s in (resume.get("skills") or graph.get("skills") or [])]
@@ -198,5 +193,6 @@ def score_job_detailed(
         "matched_skills": overlap,
         "missing_skills": missing,
         "matched_profile": matched_profile,
+        "matched_role": matched_role,
     }
     return score, explanation, breakdown

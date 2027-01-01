@@ -20,6 +20,7 @@ type Resume = {
   resume_source?: string;
   experience?: { title?: string; company?: string; location?: string; dates?: string; bullets?: string[] }[];
   education?: { school?: string; degree?: string; dates?: string }[];
+  requirements_match?: { text?: string; status?: string; evidence?: string; level?: string }[];
 };
 
 type Review = {
@@ -108,6 +109,17 @@ export default function MaterialsPage() {
         </div>
       </div>
       {error && <p className="mt-4 text-sm">{error}</p>}
+      {review && (resume.requirements_match || []).length > 0 && (
+        <section className="panel mt-6 p-4 space-y-2">
+          <h2 className="text-lg">Requirements match</h2>
+          {(resume.requirements_match || []).map((item) => (
+            <p key={`${item.text}-${item.status}`} className="text-sm">
+              {item.status === "met" ? "Met" : item.status === "partial" ? "Partially met" : "Gap"}: {item.text}
+              {item.evidence ? ` — ${item.evidence}` : ""}
+            </p>
+          ))}
+        </section>
+      )}
       {review && (
         <div className="mt-8 space-y-8">
           <article className="bg-white text-black overflow-visible">

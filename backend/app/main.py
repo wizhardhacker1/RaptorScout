@@ -73,3 +73,6 @@ app.include_router(review.router, prefix="/api")
 app.include_router(bookmark.router, prefix="/api")
 app.include_router(vault.router, prefix="/api")
 app.include_router(onboarding.router, prefix="/api")
+from app.routers import profile as profile_router
+
+app.include_router(profile_router.router, prefix="/api")

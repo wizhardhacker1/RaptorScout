@@ -91,6 +91,14 @@ def interview_probability(
     estimate += loc_pts
     reasons.append("Location or remote fit adds 5." if loc_pts else "Location fit is unclear, so it adds 0.")
 
+    gaps = [item.get("text") for item in (job.get("requirements_match") or resume.get("requirements_match") or []) if item.get("status") == "gap" and item.get("text")]
+    if gaps:
+        gap_pts = -min(12, len(gaps) * 3)
+        estimate += gap_pts
+        reasons.append(f"Requirement gaps ({', '.join(gaps[:3])}) subtract {abs(gap_pts)}.")
+    elif job.get("requirements_match") or resume.get("requirements_match"):
+        reasons.append("No requirement gaps were found on this posting.")
+
     history = history or []
     source = job.get("source") or ""
     relevant = [row for row in history if row.get("source") == source or row.get("title") == job.get("title")]

@@ -10,10 +10,13 @@ SierraX-RaptorScout finds roles, prepares application materials, and waits for y
 
 ## Onboarding
 
-1. Upload a text PDF or DOCX resume, or fill in the profile questions.
-2. Confirm the draft. The draft uses only text extracted from the file. A scanned image PDF is rejected with an error.
-3. Pick target roles, then save location, work type, and application limits.
-4. Discovery can run after onboarding. You can also start it later from Applications.
+1. Upload a text PDF or DOCX resume. The parse fills empty resume fields and does not replace fields you already entered.
+2. Open My Profile. That page is the only place for the resume, target roles, location and work setting, assessment, and job-search settings.
+3. Add one or more target roles. Discovery searches each role, and each application card shows which role matched.
+4. Save location once. Street address is not stored.
+5. Discovery can run after onboarding. You can also start it later from Applications.
+
+Resume and Preferences links open My Profile.
 
 ## Resume upload
 
