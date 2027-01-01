@@ -166,6 +166,7 @@ services:
       context: ./redis
     image: raptorscout-redis
     restart: unless-stopped
+    user: "0:0"
     command: ["--save", "", "--appendonly", "no"]
     volumes:
       - redis_data:/data

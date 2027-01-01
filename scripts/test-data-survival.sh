@@ -29,8 +29,8 @@ docker run -d --name survival-pg --network "$NET" \
   -v "$PG_VOL":/var/lib/postgresql \
   "$OLD_PG" >/dev/null
 
-for _ in $(seq 1 30); do
-  docker exec survival-pg pg_isready -U raptorscout -d raptorscout >/dev/null 2>&1 && break
+for _ in $(seq 1 60); do
+  docker exec survival-pg psql -U raptorscout -d raptorscout -c "SELECT 1" >/dev/null 2>&1 && break
   sleep 1
 done
 docker exec survival-pg psql -U raptorscout -d raptorscout -c "CREATE TABLE survival_check (id int primary key, note text); INSERT INTO survival_check VALUES (1, 'kept');"
@@ -45,8 +45,8 @@ docker run -d --name survival-pg --network "$NET" \
   -v "$PG_VOL":/var/lib/postgresql \
   "$NEW_PG" >/dev/null
 
-for _ in $(seq 1 30); do
-  docker exec survival-pg pg_isready -U raptorscout -d raptorscout >/dev/null 2>&1 && break
+for _ in $(seq 1 60); do
+  docker exec survival-pg psql -U raptorscout -d raptorscout -c "SELECT 1" >/dev/null 2>&1 && break
   sleep 1
 done
 note="$(docker exec survival-pg psql -U raptorscout -d raptorscout -tAc "SELECT note FROM survival_check WHERE id = 1;")"
@@ -66,7 +66,7 @@ docker stop survival-redis >/dev/null
 docker rm survival-redis >/dev/null
 
 docker build -t "$NEW_REDIS" "$ROOT/redis"
-docker run -d --name survival-redis --network "$NET" \
+docker run -d --name survival-redis --network "$NET" --user 0 \
   -v "$REDIS_VOL":/data \
   "$NEW_REDIS" --appendonly yes >/dev/null
 for _ in $(seq 1 20); do
