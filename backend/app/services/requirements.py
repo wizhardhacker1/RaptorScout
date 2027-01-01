@@ -125,4 +125,60 @@ def tailor_to_requirements(resume: dict[str, Any], mapped: list[dict[str, str]])
     skills.sort(key=lambda skill: 0 if any(skill.lower() in word.lower() or word.lower() in skill.lower() for word in met) else 1)
     tailored["skills"] = skills
     tailored["requirements_match"] = mapped
-    return tailored
+    return keep_full_resume(resume, tailored)
+
+
+def keep_full_resume(source: dict[str, Any], tailored: dict[str, Any]) -> dict[str, Any]:
+    """Restore any source entry or bullet that tailoring dropped. Reordering stays."""
+    kept = dict(tailored)
+    source_jobs = list(source.get("experience") or [])
+    tailored_jobs = list(kept.get("experience") or [])
+    restored = []
+    used = set()
+    for job in tailored_jobs:
+        match_index = next(
+            (
+                index
+                for index, candidate in enumerate(source_jobs)
+                if index not in used
+                and (candidate.get("company") or "") == (job.get("company") or "")
+                and (candidate.get("title") or "") == (job.get("title") or "")
+            ),
+            None,
+        )
+        bullets = [bullet for bullet in (job.get("bullets") or []) if str(bullet).strip()]
+        if match_index is not None:
+            used.add(match_index)
+            for bullet in source_jobs[match_index].get("bullets") or []:
+                if str(bullet).strip() and bullet not in bullets:
+                    bullets.append(bullet)
+            job = {**source_jobs[match_index], **job, "bullets": bullets}
+        restored.append(job)
+    for index, job in enumerate(source_jobs):
+        if index not in used:
+            restored.append(job)
+    kept["experience"] = restored
+
+    def _restore_list(key: str) -> None:
+        current = [item for item in (kept.get(key) or []) if item]
+        for item in source.get(key) or []:
+            if item and item not in current:
+                current.append(item)
+        kept[key] = current
+
+    _restore_list("skills")
+    _restore_list("certifications")
+    _restore_list("education")
+    projects = list(kept.get("projects") or [])
+    for project in source.get("projects") or []:
+        match = next((item for item in projects if (item.get("name") or "") == (project.get("name") or "")), None)
+        if match is None:
+            projects.append(project)
+            continue
+        bullets = [bullet for bullet in (match.get("bullets") or []) if str(bullet).strip()]
+        for bullet in project.get("bullets") or []:
+            if str(bullet).strip() and bullet not in bullets:
+                bullets.append(bullet)
+        match["bullets"] = bullets
+    kept["projects"] = projects
+    return kept

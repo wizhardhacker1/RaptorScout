@@ -243,13 +243,7 @@ def upload_choice(
     profile = resume.pending_upload or resume.uploaded_profile or {}
     if not profile:
         raise HTTPException(status_code=400, detail="No uploaded resume is waiting")
-    if mode == "replace":
-        from app.services.profile_merge import apply_resume_parse
-
-        apply_resume_parse(resume, profile)
-        resume.pending_upload = {}
-    else:
-        apply_uploaded_profile(resume, profile, mode)
+    apply_uploaded_profile(resume, profile, mode)
     create_version(db, user, resume, f"Applied uploaded resume ({mode})")
     from app.llm.provider import provider_for_user
     from app.services.pipeline import refresh_unsubmitted_materials

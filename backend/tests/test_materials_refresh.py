@@ -123,11 +123,18 @@ def test_existing_card_materials_refresh_after_resume_upload(client):
     blob = _blob(after)
     for bullet in BULLETS:
         assert bullet in blob, bullet
+    assert after["tailored_resume"].get("requirements_match") is not None
     assert "Northline Health" in blob
     assert "Brightpath Clinics" in blob
     assert "State University" in blob
     assert "Certified Medical Assistant" in blob
     assert "Clinic Operations Lead" in blob
+    assert "Scheduling Analyst" in blob
+    assert "python" in blob
+    assert "Clinic intake dashboard" in blob
+    assert "Shipped the dashboard used by both clinic sites." in blob
+    assert "Added a missing-consent flag for the morning huddle." in blob
+    assert "Bachelor's degree" in blob
     assert after["generated_from"]["version_number"]
     assert after["generated_from"]["generated_at"]
     assert after["can_regenerate"] is True
@@ -139,6 +146,8 @@ def test_existing_card_materials_refresh_after_resume_upload(client):
     pdf_text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf)).pages)
     for bullet in BULLETS:
         assert bullet in pdf_text, bullet
+    for fact in ("Northline Health", "Brightpath Clinics", "State University", "Certified Medical Assistant", "Clinic intake dashboard", "python", "scheduling"):
+        assert fact in pdf_text, fact
 
     refresh_csrf(client)
     again = client.post("/api/jobs/discover")

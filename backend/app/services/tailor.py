@@ -210,10 +210,13 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
     tailored["summary_html"] = sanitize_html(f"<p>{sanitize_text(summary, 1200)}</p>")
     tailored["skills"] = emphasized.get("skills") or skills_sorted or list(resume.get("skills") or [])
     tailored["experience"] = emphasized.get("experience") or experience_sorted or list(resume.get("experience") or [])
+    from app.services.requirements import keep_full_resume
+
+    tailored = keep_full_resume(resume, tailored)
     tailored["requirements_match"] = mapped
-    tailored["education"] = list(resume.get("education") or [])
-    tailored["certifications"] = list(resume.get("certifications") or [])
-    tailored["projects"] = list(resume.get("projects") or [])
+    tailored["education"] = tailored.get("education") or list(resume.get("education") or [])
+    tailored["certifications"] = tailored.get("certifications") or list(resume.get("certifications") or [])
+    tailored["projects"] = tailored.get("projects") or list(resume.get("projects") or [])
     tailored["metrics"] = list(resume.get("metrics") or [])
     tailored["phone"] = resume.get("phone") or ""
     tailored["location"] = resume.get("location") or ""

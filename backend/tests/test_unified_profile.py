@@ -55,6 +55,40 @@ def test_target_roles_match_and_search_each_role():
     assert any("Security analyst" in query for query in queries)
 
 
+def test_tailoring_keeps_every_resume_entry_and_bullet():
+    from app.services.requirements import keep_full_resume, tailor_to_requirements
+
+    source = {
+        "skills": ["scheduling", "python"],
+        "certifications": ["Certified Medical Assistant"],
+        "education": [{"school": "State University", "degree": "Bachelor's degree", "dates": "2018"}],
+        "projects": [{"name": "Clinic intake dashboard", "bullets": ["Shipped the dashboard used by both clinic sites."]}],
+        "experience": [
+            {"title": "Clinic Operations Lead", "company": "Northline Health", "bullets": ["Built the daily intake board.", "Cut referral handoff time."]},
+            {"title": "Scheduling Analyst", "company": "Brightpath Clinics", "bullets": ["Published the weekly no-show report."]},
+        ],
+    }
+    tailored = tailor_to_requirements(source, [{"kind": "skill", "text": "python", "level": "required", "status": "met", "evidence": "python"}])
+    tailored["experience"] = tailored["experience"][:1]
+    tailored["experience"][0]["bullets"] = tailored["experience"][0]["bullets"][:1]
+    tailored["skills"] = ["python"]
+    restored = keep_full_resume(source, tailored)
+    blob = str(restored)
+    for fact in (
+        "Northline Health",
+        "Brightpath Clinics",
+        "Built the daily intake board.",
+        "Cut referral handoff time.",
+        "Published the weekly no-show report.",
+        "scheduling",
+        "Certified Medical Assistant",
+        "State University",
+        "Clinic intake dashboard",
+        "Shipped the dashboard used by both clinic sites.",
+    ):
+        assert fact in blob, fact
+
+
 def test_requirements_never_mark_missing_skills_as_met():
     mapped = map_requirements(
         [{"kind": "certification", "text": "CCNA", "level": "required"}, {"kind": "skill", "text": "Python", "level": "required"}],

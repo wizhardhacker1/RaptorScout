@@ -22,6 +22,23 @@ HOST = os.environ.get("MATERIALS_HOST", "localhost")
 PASSWORD = "CorrectHorseBattery1"
 PDF = Path("/tmp/realistic_resume.pdf")
 
+SKILLS = ["scheduling", "intake", "training", "reporting", "python"]
+ENTRIES = [
+    "Jordan Hale",
+    "Clinic Operations Lead",
+    "Northline Health",
+    "Jan 2021",
+    "Scheduling Analyst",
+    "Brightpath Clinics",
+    "Jun 2018",
+    "Bachelor's degree",
+    "State University",
+    "2018",
+    "Certified Medical Assistant",
+    "Clinic intake dashboard",
+    "Austin, TX",
+    "512-555-0148",
+]
 BULLETS = [
     "Built the daily intake board used by 14 coordinators.",
     "Cut referral handoff time from 3 days to 1 day.",
@@ -100,10 +117,12 @@ def main() -> int:
         page.wait_for_url("**/materials", timeout=15000)
         page.wait_for_selector("text=Experience", timeout=15000)
         body = page.inner_text("body")
+        if "Requirements match" not in body:
+            fail("materials viewer missing requirements-aware match panel")
         for bullet in BULLETS:
             if bullet not in body:
                 fail(f"materials viewer missing bullet: {bullet}")
-        for fact in ("Northline Health", "Brightpath Clinics", "State University", "Certified Medical Assistant", "Clinic intake dashboard"):
+        for fact in ENTRIES + SKILLS:
             if fact not in body:
                 fail(f"materials viewer missing {fact}")
         if "Generated from resume version" not in body:
@@ -118,9 +137,9 @@ def main() -> int:
         for bullet in BULLETS:
             if bullet not in pdf_text:
                 fail(f"materials PDF missing bullet: {bullet}")
-        shot = Path("/opt/cursor/artifacts/materials_full_resume.png")
-        shot.parent.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(shot), full_page=True)
+        for fact in ENTRIES + SKILLS:
+            if fact not in pdf_text:
+                fail(f"materials PDF missing {fact}")
         page.goto(f"{BASE}/tracker", wait_until="networkidle")
         discover = page.get_by_role("button", name="Discover jobs", exact=True)
         if discover.count():
@@ -130,9 +149,14 @@ def main() -> int:
         page.locator("text=View submitted materials").first.click()
         page.wait_for_selector("text=Experience", timeout=15000)
         fresh = page.inner_text("body")
+        if "Requirements match" not in fresh:
+            fail("newly discovered materials missing requirements-aware match panel")
         for bullet in BULLETS:
             if bullet not in fresh:
                 fail(f"newly discovered materials missing bullet: {bullet}")
+        for fact in ENTRIES + SKILLS:
+            if fact not in fresh:
+                fail(f"newly discovered materials missing {fact}")
         browser.close()
     print("materials flow ok", email)
     return 0
