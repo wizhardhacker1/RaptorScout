@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -15,6 +15,7 @@ from app.services.billing import (
     OPEN_STATUSES,
     billing_warning,
     create_invoice,
+    fee_amount,
     get_settings_row,
     invoice_payload,
     normalize_venmo,
@@ -87,12 +88,18 @@ def mark_hired(
     app = db.get(Application, application_id)
     if not app or app.user_id != user.id:
         raise HTTPException(status_code=404, detail="Application not found")
-    if app.status not in {"applied", "viewed", "interview", "offer", "hired"}:
-        raise HTTPException(status_code=400, detail="Only an applied or interview application can be marked hired")
+    from app.routers.applications import _limit_hired
+    from app.services.outcomes import InvalidTransition, record_status
+
+    if app.status != "hired":
+        try:
+            record_status(db, user, app, "hired", "manual")
+        except InvalidTransition as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        _limit_hired(user.id)
     settings = get_settings_row(db)
     if settings.enabled and not user_accepted(user, settings):
         raise HTTPException(status_code=400, detail="Accept the current billing terms before marking hired")
-    app.status = "hired"
     invoice = None
     try:
         invoice = create_invoice(db, user, app.id, payload.first_month_salary_cents)
@@ -114,6 +121,36 @@ def mark_hired(
         "status": app.status,
         "invoice": invoice_payload(invoice, settings) if invoice else None,
     }
+
+
+@router.post("/billing/invoices/{invoice_id}/salary")
+def submit_salary(
+    invoice_id: str,
+    payload: HiredIn,
+    request: Request,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    invoice = _invoice_or_404(db, invoice_id)
+    if invoice.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    if invoice.status != "needs_salary":
+        raise HTTPException(status_code=400, detail="This invoice does not need a salary")
+    if not payload.first_month_salary_cents:
+        raise HTTPException(status_code=400, detail="First-month salary is required")
+    settings = get_settings_row(db)
+    try:
+        amount = fee_amount(settings, payload.first_month_salary_cents)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    invoice.first_month_salary_cents = payload.first_month_salary_cents
+    invoice.amount_cents = amount
+    invoice.status = "outstanding"
+    invoice.due_at = datetime.now(timezone.utc) + timedelta(days=settings.grace_days)
+    audit(db, "invoice_salary_submitted", invoice.id, user.id, client_ip(request))
+    db.commit()
+    return invoice_payload(invoice, settings)
 
 
 @router.post("/billing/invoices/{invoice_id}/sent")
@@ -162,14 +199,12 @@ def invoice_hired_users(
         if existing:
             skipped_existing += 1
             continue
-        salary = None
-        if settings.fee_type == "percent":
-            skipped_salary.append(app.id)
-            continue
-        invoice = create_invoice(db, user, app.id, salary)
+        invoice = create_invoice(db, user, app.id, None, allow_missing_salary=True)
         if invoice:
             created.append(invoice.id)
-            audit(db, "invoice_created", invoice.id, user.id, client_ip(request), actor=staff.email)
+            audit(db, "invoice_created", f"{invoice.id} {invoice.status}", user.id, client_ip(request), actor=staff.email)
+            if invoice.status == "needs_salary":
+                skipped_salary.append(app.id)
     audit(
         db,
         "billing_retro_invoices",
@@ -328,7 +363,7 @@ def mark_paid(
     _: None = Depends(require_csrf),
 ):
     invoice = _staff_invoice(db, invoice_id)
-    if invoice.status in {"paid", "waived"}:
+    if invoice.status in {"paid", "waived", "needs_salary"}:
         raise HTTPException(status_code=400, detail="Invoice is already closed")
     invoice.status = "paid"
     invoice.paid_at = datetime.now(timezone.utc)

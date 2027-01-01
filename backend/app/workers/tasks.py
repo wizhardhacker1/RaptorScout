@@ -138,9 +138,12 @@ def handle_inbox_message(message_id: str) -> str:
                 job = app.job
                 hay = f"{msg.subject} {msg.body}".lower()
                 if job.company.lower() in hay or job.title.lower() in hay:
-                    from app.services.outcomes import record_status
+                    from app.services.outcomes import InvalidTransition, record_status
 
-                    record_status(db, user, app, target_status, "alert email")
+                    try:
+                        record_status(db, user, app, target_status, "alert email")
+                    except InvalidTransition:
+                        continue
                     break
         msg.processed = True
         db.commit()

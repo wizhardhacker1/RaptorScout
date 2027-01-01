@@ -7,11 +7,25 @@ from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import Application, User
 from app.schemas import StatusUpdateIn
 from app.services.billing import create_invoice, get_settings_row, invoice_payload, user_accepted
-from app.services.outcomes import history, record_status
+from app.services.outcomes import InvalidTransition, history, record_status
 from app.services.pipeline import approve_application as approve_and_submit
 from app.services.storage import get_pdf, presign_get
 
 router = APIRouter(prefix="/applications", tags=["applications"])
+
+_HIRED_HITS: dict[str, list[float]] = {}
+
+
+def _limit_hired(user_id: str) -> None:
+    import time
+
+    now = time.time()
+    hits = [stamp for stamp in _HIRED_HITS.get(user_id, []) if now - stamp < 3600]
+    if len(hits) >= 5:
+        _HIRED_HITS[user_id] = hits
+        raise HTTPException(status_code=429, detail="Too many hired updates. Try again later.")
+    hits.append(now)
+    _HIRED_HITS[user_id] = hits
 
 
 def _serialize(app: Application) -> dict:
@@ -93,7 +107,13 @@ def update_status(
     app = db.get(Application, application_id)
     if not app or app.user_id != user.id:
         raise HTTPException(status_code=404, detail="Application not found")
-    record_status(db, user, app, payload.status, "manual")
+    becoming_hired = payload.status == "hired" and app.status != "hired"
+    try:
+        record_status(db, user, app, payload.status, "manual")
+    except InvalidTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if becoming_hired:
+        _limit_hired(user.id)
     invoice = None
     settings = get_settings_row(db)
     if payload.status == "hired":

@@ -12,6 +12,63 @@ class ResumeParseError(ValueError):
     pass
 
 
+def parse_resume_isolated(filename: str, data: bytes) -> str:
+    """Parse in a child process with CPU, memory, file, and time limits."""
+    import os
+    import resource
+    import shutil
+    import subprocess
+    import sys
+    import tempfile
+
+    if not data:
+        raise ResumeParseError("empty file")
+    if len(data) > MAX_BYTES:
+        raise ResumeParseError("file exceeds size limit")
+
+    def _limits() -> None:
+        resource.setrlimit(resource.RLIMIT_CPU, (4, 4))
+        resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_BYTES, MAX_BYTES))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+    tmp = tempfile.mkdtemp(prefix="raptorscout-resume-")
+    try:
+        path = os.path.join(tmp, "upload.bin")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "parse_resume_isolated.py")
+        env = os.environ.copy()
+        env["http_proxy"] = ""
+        env["https_proxy"] = ""
+        env["HTTP_PROXY"] = ""
+        env["HTTPS_PROXY"] = ""
+        env["no_proxy"] = "*"
+        try:
+            proc = subprocess.run(
+                [sys.executable, os.path.abspath(script), filename or "resume.pdf", path],
+                capture_output=True,
+                timeout=5,
+                check=False,
+                preexec_fn=_limits,
+                env=env,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ResumeParseError("resume parse timed out") from exc
+        if proc.returncode != 0:
+            detail = (proc.stderr or b"").decode("utf-8", errors="replace").strip() or "resume parse failed"
+            if proc.returncode < 0:
+                raise ResumeParseError("resume parse exceeded resource limits")
+            raise ResumeParseError(detail[:200])
+        text = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
+        if not text:
+            raise ResumeParseError("no extractable text")
+        return text[:20000]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def parse_resume_bytes(filename: str, data: bytes) -> str:
     if not data:
         raise ResumeParseError("empty file")
