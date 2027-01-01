@@ -75,13 +75,20 @@ def main() -> int:
             fail("no pipeline card existed before the resume upload")
         page.goto(f"{BASE}/resume", wait_until="networkidle")
         page.set_input_files('input[type="file"]', str(PDF))
-        page.wait_for_timeout(3000)
+        page.wait_for_timeout(1000)
         if page.locator("text=Replace with upload").count():
             page.click("text=Replace with upload")
-            page.wait_for_timeout(1000)
-        builder = page.inner_text("body")
-        if "Northline Health" not in builder or "Brightpath Clinics" not in builder:
+        try:
+            page.wait_for_function(
+                """() => {
+                  const values = [...document.querySelectorAll('input')].map((input) => input.value);
+                  return values.includes('Northline Health') && values.includes('Brightpath Clinics');
+                }""",
+                timeout=45000,
+            )
+        except Exception:
             fail("builder did not show parsed companies")
+        builder = page.inner_text("body")
         if os.environ.get("MATERIALS_REQUIRE_LIVE") == "1" and ("Mock AI" in builder or "AI error" in builder or "Used basic parsing" in builder):
             fail("builder did not complete the live provider path")
         page.fill('input[placeholder="Headline"]', "Clinic Operations Lead")
