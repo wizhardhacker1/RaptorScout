@@ -14,9 +14,11 @@ def main() -> None:
     command.upgrade(config, "head")
     from app.db import SessionLocal
     from app.services.candidate_graph import backfill_candidate_graphs
+    from app.services.profile_migrate import migrate_profiles
 
     db = SessionLocal()
     try:
+        migrate_profiles(db)
         backfill_candidate_graphs(db)
     finally:
         db.close()

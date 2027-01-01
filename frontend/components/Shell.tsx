@@ -8,8 +8,7 @@ import { api, currentUser, type User } from "@/lib/api";
 
 const NAV = [
   { href: "/tracker", label: "Applications" },
-  { href: "/resume", label: "Resume" },
-  { href: "/preferences", label: "Preferences" },
+  { href: "/profile", label: "My Profile" },
   { href: "/integrations", label: "Integrations" },
   { href: "/watchlist", label: "Watchlist" },
   { href: "/sources", label: "Sources" },
@@ -43,7 +42,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       else {
         setUser(u);
         if (u.must_change_password && pathname !== "/change-password") router.replace("/change-password");
-        const onboardingOpen = ["/onboarding", "/preferences", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/admin/agents", "/billing", "/admin/billing", "/docs"];
+        const onboardingOpen = ["/onboarding", "/profile", "/profile/resume", "/preferences", "/resume", "/integrations", "/system", "/change-password", "/account", "/admin/users", "/admin/agents", "/billing", "/admin/billing", "/docs"];
         if (u.mfa_enabled && !u.onboarding_complete && !onboardingOpen.includes(pathname)) router.replace("/onboarding");
         if (u.role === "admin") {
           api<{ banner: string }>("/api/admin/ai-status")

@@ -83,6 +83,13 @@ class MockLLMProvider:
                     "seed": seed,
                 }
             )
+        if "suggest target job roles" in lower:
+            title = "Software engineer"
+            if "clinic" in lower or "scheduling" in lower:
+                title = "Clinic operations lead"
+            return json.dumps({"roles": [{"title": title, "keywords": [], "seniority": "mid", "reason": f"Resume evidence supports {title}."}]})
+        if "extract job requirements" in lower:
+            return json.dumps({"requirements": []})
         if "behavioral profile" in lower:
             return json.dumps({"summary": "Strengths below come only from the answers that were submitted."})
         return json.dumps({"text": "ok", "seed": seed})

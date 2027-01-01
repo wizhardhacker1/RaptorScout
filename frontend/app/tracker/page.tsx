@@ -16,6 +16,7 @@ type AppRow = {
   interview_probability?: { score: number; band: string; label: string; reasons?: string[] };
   applied_by_agent?: string;
   matched_profile?: string;
+  matched_role?: string;
   job: { title: string; company: string; source: string; location: string; apply_label?: string; source_label?: string; listing_url?: string };
 };
 
@@ -123,7 +124,7 @@ export default function TrackerPage() {
       >
         <div className="text-sm text-mute">{app.job.company}</div>
         <h2 className="text-lg mt-1">{app.job.title}</h2>
-        {app.matched_profile && <p className="text-sm mt-1">Matched profile: {app.matched_profile}</p>}
+        {(app.matched_role || app.matched_profile) && <p className="text-sm mt-1">Matched role: {app.matched_role || app.matched_profile}</p>}
         {app.job.source_label && (
           <p className="text-sm mt-1">
             {app.job.listing_url ? <a className="underline" href={app.job.listing_url}>{app.job.source_label}</a> : app.job.source_label}

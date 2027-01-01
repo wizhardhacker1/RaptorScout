@@ -72,7 +72,7 @@ def build_graph(user: User, resume: Resume) -> dict[str, Any]:
         "dates": [item.get("dates") for item in experience if item.get("dates")],
         "education": resume.education or [],
         "certifications": resume.certifications or [],
-        "profiles": list((prefs.career_profiles if prefs else None) or []),
+        "profiles": [item.get("title") for item in ((prefs.target_roles if prefs else None) or []) if isinstance(item, dict) and item.get("title")] or list((prefs.career_profiles if prefs else None) or []),
         "suggested_profiles": keyword_suggestions(
             resume_blob(
                 {

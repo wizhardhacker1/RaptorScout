@@ -74,6 +74,7 @@ def main() -> int:
         if page.locator("text=View submitted materials").count() == 0:
             fail("no pipeline card existed before the resume upload")
         page.goto(f"{BASE}/resume", wait_until="networkidle")
+        page.wait_for_url("**/profile/resume", timeout=15000)
         page.set_input_files('input[type="file"]', str(PDF))
         page.wait_for_timeout(1000)
         if page.locator("text=Replace with upload").count():

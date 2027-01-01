@@ -122,6 +122,8 @@ export default function OnboardingPage() {
       {error && <p className="mt-4">{error}</p>}
       {step === 1 && (
         <div className="panel mt-8 p-6 space-y-4">
+          <p className="text-sm">Onboarding uses the same My Profile sections. Upload a resume, then finish the remaining sections there. Nothing entered later replaces a field you already saved.</p>
+          <a className="underline text-sm" href="/profile">Continue in My Profile</a>
           <label className="block text-sm text-mute">
             Upload resume (PDF or DOCX)
             <input

@@ -79,7 +79,11 @@ def put_preferences(
     if not prefs:
         prefs = JobPreference(user_id=user.id)
         db.add(prefs)
-    prefs.target_titles = payload.target_titles
+    from app.services.target_roles import normalize_roles, role_titles
+
+    roles = normalize_roles(payload.target_titles or payload.career_profiles)
+    prefs.target_roles = roles
+    prefs.target_titles = role_titles(roles) or payload.target_titles
     prefs.remote_only = payload.remote_only
     prefs.locations = payload.locations
     prefs.min_salary = payload.min_salary
@@ -102,7 +106,11 @@ def put_preferences(
     prefs.pay_period = payload.pay_period if payload.pay_period in {"salary", "hourly"} else "salary"
     prefs.schedule = payload.schedule
     prefs.job_types = payload.job_types
-    prefs.career_profiles = [item for item in payload.career_profiles if item]
+    prefs.career_profiles = []
+    if payload.career_profiles:
+        merged = normalize_roles([*(prefs.target_roles or []), *payload.career_profiles])
+        prefs.target_roles = merged
+        prefs.target_titles = role_titles(merged)
     prefs.radius_miles = payload.radius_miles
     prefs.work_settings = [item for item in payload.work_settings if item]
     prefs.willing_to_relocate = payload.willing_to_relocate
