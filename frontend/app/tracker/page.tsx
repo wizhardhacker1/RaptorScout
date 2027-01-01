@@ -50,7 +50,18 @@ export default function TrackerPage() {
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
-    load().catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
+    load()
+      .then(async () => {
+        if (sessionStorage.getItem("rs_discover") !== "1") return;
+        sessionStorage.removeItem("rs_discover");
+        try {
+          await api("/api/jobs/discover", { method: "POST" });
+          await load();
+        } catch {
+          // Discovery can wait. Onboarding is already complete, so the tracker stays reachable.
+        }
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
     api<{ enabled: boolean; fee_type: string }>("/api/billing/terms")
       .then((terms) => setFeeType(terms.enabled ? terms.fee_type : ""))
       .catch(() => setFeeType(""));
