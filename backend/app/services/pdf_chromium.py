@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from playwright.sync_api import sync_playwright
 
+from app.services.chromium import launch_chromium
+
 
 def _allow_request(url: str) -> bool:
     return url.startswith("data:")
@@ -11,7 +13,7 @@ def _allow_request(url: str) -> bool:
 
 def render_pdf_chromium(html: str) -> bytes:
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p)
         context = browser.new_context(java_script_enabled=False)
         page = context.new_page()
 

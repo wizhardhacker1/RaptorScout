@@ -63,7 +63,9 @@ def apply_to_job(job: dict[str, Any], resume_pdf: bytes, applicant: dict[str, An
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            from app.services.chromium import launch_chromium
+
+            browser = launch_chromium(p)
             context = browser.new_context(accept_downloads=False)
             page = context.new_page()
             page.goto(apply_url, wait_until="domcontentloaded", timeout=30000)

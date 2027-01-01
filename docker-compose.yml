@@ -88,6 +88,8 @@ services:
       context: .
       dockerfile: worker/Dockerfile
     restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -106,7 +108,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME | grep -q pong"]
+      test: ["CMD", "python", "-m", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
       interval: 20s
       timeout: 10s
       retries: 10
