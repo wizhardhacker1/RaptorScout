@@ -137,10 +137,34 @@ _SECTION = re.compile(
     r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective|certifications|licenses|projects|project experience)\b[:\s]*$",
     re.I,
 )
+_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_SEASON = r"(?:spring|summer|fall|autumn|winter)"
+_POINT = rf"(?:(?:{_MONTH}|{_SEASON})\.?\s+|\d{{1,2}}[/-])?(?:19|20)\d{{2}}"
 _DATE = re.compile(
-    r"((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\s*[-–—to]+\s*(?:present|current|(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2})",
+    rf"{_POINT}\s*(?:[-–—]|to)\s*(?:present|current|now|{_POINT})|(?:{_SEASON}|{_MONTH})\.?\s+(?:19|20)\d{{2}}",
     re.I,
 )
+_DATE_ONLY = re.compile(rf"^\s*(?:{_DATE.pattern})\s*$", re.I)
+_TITLE_WORDS = re.compile(
+    r"\b(lead|analyst|engineer|manager|director|coordinator|nurse|specialist|developer|consultant|intern|officer|assistant|supervisor|technician|designer|teacher)\b",
+    re.I,
+)
+_COMPANY_WORDS = re.compile(
+    r"\b(inc|llc|ltd|corp|company|health|clinic|clinics|hospital|university|college|systems|group|partners|labs|school)\b",
+    re.I,
+)
+_LOCATION = re.compile(r"^[A-Z][A-Za-z .'-]+,\s*[A-Z]{2}$")
+_TRAILING_LOCATION = re.compile(r"^(?P<body>.+?),\s*(?P<location>[A-Z][A-Za-z .'-]+,\s*[A-Z]{2})$")
+
+
+def _peel_location(value: str) -> tuple[str, str]:
+    text = (value or "").strip()
+    if _LOCATION.match(text):
+        return "", text
+    match = _TRAILING_LOCATION.match(text)
+    if match:
+        return match.group("body").strip(" ,"), match.group("location").strip()
+    return text, ""
 
 
 def _lines(text: str) -> list[str]:
@@ -152,7 +176,14 @@ def _lines(text: str) -> list[str]:
             raw,
             flags=re.I,
         )
-    return [re.sub(r"\s+", " ", line).strip() for line in raw.splitlines() if line.strip()]
+    cleaned = []
+    for line in raw.splitlines():
+        line = line.replace("\t", " | ")
+        line = re.sub(r" {2,}", " | ", line)
+        line = re.sub(r" +", " ", line).strip(" |")
+        if line:
+            cleaned.append(line)
+    return cleaned
 
 
 def profile_from_text(text: str) -> dict:
@@ -172,30 +203,7 @@ def profile_from_text(text: str) -> dict:
             continue
         sections.setdefault(current, []).append(line)
 
-    experience: list[dict] = []
-    pending: dict | None = None
-    for line in sections.get("experience") or []:
-        bullet = line.lstrip("•*-– ").strip() if line[:1] in {"•", "-", "*", "–"} else ""
-        if bullet and pending:
-            pending["bullets"].append(bullet[:500])
-            continue
-        dates = ""
-        match = _DATE.search(line)
-        body = line
-        if match:
-            dates = match.group(0).strip()
-            body = (line[: match.start()] + " " + line[match.end() :]).strip(" |-–,")
-        parts = [part.strip() for part in re.split(r"\s+[|–—]\s+|,\s+", body) if part.strip()]
-        if len(parts) >= 2 or dates:
-            if pending:
-                experience.append(pending)
-            title = parts[0][:200] if parts else body[:200]
-            company = parts[1][:200] if len(parts) > 1 else ""
-            pending = {"title": title, "company": company, "dates": dates[:80], "bullets": []}
-        elif pending:
-            pending["bullets"].append(line[:500])
-    if pending:
-        experience.append(pending)
+    experience = _experience_from_lines(sections.get("experience") or [])
 
     projects: list[dict] = []
     project_pending: dict | None = None
@@ -267,6 +275,161 @@ def profile_from_text(text: str) -> dict:
     }
 
 
+def _split_dates(line: str) -> tuple[str, str]:
+    match = _DATE.search(line or "")
+    if not match:
+        return "", (line or "").strip()
+    dates = re.sub(r"\s+", " ", match.group(0)).strip()
+    body = ((line or "")[: match.start()] + " " + (line or "")[match.end() :]).strip(" |-–,;\t")
+    return dates[:80], body
+
+
+def _looks_company(value: str) -> bool:
+    return bool(_COMPANY_WORDS.search(value or ""))
+
+
+def _looks_title(value: str) -> bool:
+    return bool(_TITLE_WORDS.search(value or ""))
+
+
+def _split_joined_role(text: str) -> tuple[str, str] | None:
+    titles = list(_TITLE_WORDS.finditer(text or ""))
+    companies = list(_COMPANY_WORDS.finditer(text or ""))
+    if not titles or not companies:
+        return None
+    later_companies = [item for item in companies if item.start() >= titles[-1].end()]
+    if later_companies:
+        title = text[: titles[-1].end()].strip()
+        company = text[titles[-1].end() :].strip(" ,|-")
+        if title and company:
+            return title, company
+    earlier_companies = [item for item in companies if item.end() <= titles[0].start()]
+    if earlier_companies and not (text or "").strip().lower().endswith(titles[-1].group(0).lower()):
+        company = text[: earlier_companies[-1].end()].strip()
+        title = text[earlier_companies[-1].end() :].strip(" ,|-")
+        if title and company and len(company.split()) >= 2:
+            return title, company
+    return None
+
+
+def _split_role(body: str) -> tuple[str, str, str]:
+    text = (body or "").strip(" |-–,;\t")
+    if not text:
+        return "", "", ""
+    if re.search(r"\sat\s", text, re.I) and "|" not in text:
+        left, right = re.split(r"\sat\s", text, maxsplit=1, flags=re.I)
+        return left.strip()[:200], right.strip()[:200], ""
+    parts = [part.strip() for part in re.split(r"\s*[|\t]\s*|\s+[-–—]\s+", text) if part.strip()]
+    if len(parts) == 1 and "," in text and not _TRAILING_LOCATION.match(text):
+        parts = [part.strip() for part in text.split(",") if part.strip()]
+    location = ""
+    peeled = []
+    for part in parts:
+        body, found = _peel_location(part)
+        if found and not location:
+            location = found[:120]
+        if body:
+            peeled.append(body)
+    parts = peeled
+    if not parts:
+        return "", "", location
+    if len(parts) == 1:
+        split = _split_joined_role(parts[0])
+        if split:
+            return split[0][:200], split[1][:200], location
+        if _looks_company(parts[0]) and not _looks_title(parts[0]):
+            return "", parts[0][:200], location
+        return parts[0][:200], "", location
+    first, second = parts[0], parts[1]
+    if _looks_company(first) and (_looks_title(second) or not _looks_company(second)):
+        title, company = second, first
+    elif _looks_title(first) or _looks_company(second):
+        title, company = first, second
+    else:
+        title, company = first, second
+    if len(parts) > 2 and not location and _LOCATION.match(parts[2]):
+        location = parts[2][:120]
+    return title[:200], company[:200], location
+
+
+def _experience_from_lines(lines: list[str]) -> list[dict]:
+    experience: list[dict] = []
+    pending: dict | None = None
+
+    def flush() -> None:
+        nonlocal pending
+        if pending and (pending.get("title") or pending.get("company") or pending.get("bullets")):
+            experience.append(pending)
+        pending = None
+
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        bullet = line.lstrip("•*-– ").strip() if line[:1] in {"•", "-", "*", "–"} else ""
+        if bullet and pending:
+            pending["bullets"].append(bullet[:500])
+            index += 1
+            continue
+        dates, body = _split_dates(line)
+        if pending and dates and not body:
+            if not pending.get("dates"):
+                pending["dates"] = dates
+            index += 1
+            continue
+        if pending and body and _LOCATION.match(body) and not pending.get("location"):
+            pending["location"] = body[:120]
+            index += 1
+            continue
+        title, company, location = _split_role(body)
+        starts_role = bool(dates or (title and company) or _looks_title(body) or _looks_company(body))
+        if starts_role:
+            flush()
+            pending = {
+                "title": title,
+                "company": company,
+                "location": location,
+                "dates": dates,
+                "bullets": [],
+            }
+            look = index + 1
+            while look < len(lines) and pending:
+                nxt = lines[look]
+                if nxt[:1] in {"•", "-", "*", "–"}:
+                    break
+                next_dates, next_body = _split_dates(nxt)
+                if next_dates and not next_body and not pending.get("dates"):
+                    pending["dates"] = next_dates
+                    look += 1
+                    continue
+                if next_body and _LOCATION.match(next_body) and not pending.get("location"):
+                    pending["location"] = next_body[:120]
+                    look += 1
+                    continue
+                next_title, next_company, next_location = _split_role(next_body)
+                if next_dates or (next_title and next_company):
+                    break
+                if not pending.get("company") and (next_company or _looks_company(next_body) or (next_title and not _looks_title(next_body))):
+                    pending["company"] = (next_company or next_body)[:200]
+                    if next_location and not pending.get("location"):
+                        pending["location"] = next_location
+                    if next_dates:
+                        pending["dates"] = next_dates
+                    look += 1
+                    continue
+                if not pending.get("title") and (next_title or _looks_title(next_body)):
+                    pending["title"] = (next_title or next_body)[:200]
+                    look += 1
+                    continue
+                break
+            index = look
+            continue
+        if pending:
+            pending["bullets"].append(line[:500])
+        index += 1
+    flush()
+    return experience
+
+
 def education_from_text(text: str) -> list[dict[str, str]]:
     normalized = text.replace("\u2019", "'").replace("\u2018", "'")
     for label, pattern in DEGREE_PATTERNS:
@@ -286,10 +449,47 @@ def _parse_docx(data: bytes) -> str:
     if "word/document.xml" not in archive.namelist():
         raise ResumeParseError("DOCX is missing document.xml")
     xml = archive.read("word/document.xml").decode("utf-8", errors="replace")
+    xml = re.sub(r"</w:tc>", " | ", xml)
+    xml = re.sub(r"</w:tr>", "\n", xml)
     xml = re.sub(r"</w:p>", "\n", xml)
     text = re.sub(r"<[^>]+>", " ", xml)
     text = re.sub(r"[ \t]+", " ", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:20000]
+
+
+def _pdf_page_text(page) -> str:
+    fragments: list[tuple[float, float, str]] = []
+
+    def _visit(text, _cm, tm, _font, _size):
+        value = (text or "").strip()
+        if value:
+            fragments.append((float(tm[4]), float(tm[5]), value))
+
+    try:
+        page.extract_text(visitor_text=_visit)
+    except Exception:
+        fragments = []
+    if len(fragments) >= 8:
+        xs = sorted(item[0] for item in fragments)
+        mid = (xs[0] + xs[-1]) / 2
+        left = [item for item in fragments if item[0] < mid - 40]
+        right = [item for item in fragments if item[0] > mid + 40]
+        if len(left) >= 4 and len(right) >= 4:
+            def _column(items: list[tuple[float, float, str]]) -> str:
+                rows: dict[int, list[tuple[float, str]]] = {}
+                for x, y, value in items:
+                    rows.setdefault(int(round(y)), []).append((x, value))
+                lines = []
+                for y in sorted(rows, reverse=True):
+                    lines.append(" ".join(value for _x, value in sorted(rows[y])))
+                return "\n".join(lines)
+
+            return _column(left) + "\n" + _column(right)
+    try:
+        layout = page.extract_text(extraction_mode="layout") or ""
+    except Exception:
+        layout = ""
+    return layout or (page.extract_text() or "")
 
 
 def _parse_pdf(data: bytes) -> str:
@@ -303,7 +503,7 @@ def _parse_pdf(data: bytes) -> str:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise ResumeParseError("encrypted PDFs are not accepted")
-        pages = [(page.extract_text() or "") for page in reader.pages[:8]]
+        pages = [_pdf_page_text(page) for page in reader.pages[:8]]
     except ResumeParseError:
         raise
     except Exception as exc:

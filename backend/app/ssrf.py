@@ -65,6 +65,32 @@ def resolve_host(hostname: str) -> list[str]:
     return addrs
 
 
+def llm_test_allowlist() -> set[str]:
+    """Hosts permitted only when LLM_TEST_ALLOWLIST is set. Empty means disabled."""
+    import os
+
+    raw = os.getenv("LLM_TEST_ALLOWLIST", "")
+    return {item.strip().lower() for item in raw.split(",") if item.strip()}
+
+
+def validate_llm_url(url: str) -> str:
+    """Validate an LLM endpoint. A test allowlist may permit a local mock host."""
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    allowed = llm_test_allowlist()
+    if allowed and host in allowed:
+        if parsed.scheme.lower() not in {"https", "http"}:
+            raise SSRFError("URL scheme not allowed")
+        if parsed.username or parsed.password:
+            raise SSRFError("URL credentials not allowed")
+        for addr in resolve_host(host) if host else []:
+            ip = ipaddress.ip_address(addr)
+            if ip.is_link_local or str(ip) in {"169.254.169.254", "169.254.170.2"}:
+                raise SSRFError("metadata IP blocked")
+        return url
+    return validate_public_url(url)
+
+
 def validate_public_url(url: str, *, allowed_schemes: tuple[str, ...] = ("https", "http")) -> str:
     if not url or not isinstance(url, str):
         raise SSRFError("URL required")

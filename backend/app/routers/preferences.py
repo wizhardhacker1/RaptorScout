@@ -34,6 +34,15 @@ def _prefs(p: JobPreference, user: User) -> dict:
         "pay_period": p.pay_period,
         "schedule": p.schedule,
         "job_types": p.job_types or [],
+        "career_profiles": p.career_profiles or [],
+        "location_label": p.location_label or "",
+        "location_city": p.location_city or "",
+        "location_state": p.location_state or "",
+        "location_zip": p.location_zip or "",
+        "work_settings": p.work_settings or [],
+        "willing_to_relocate": bool(p.willing_to_relocate),
+        "relocate_to": p.relocate_to or "",
+        "timezone": p.timezone or "",
         "radius_miles": p.radius_miles,
         "notify_prefs": user.notify_prefs or {},
         "quiet_hours_start": user.quiet_hours_start,
@@ -42,6 +51,13 @@ def _prefs(p: JobPreference, user: User) -> dict:
         "audit_retention_days": user.audit_retention_days,
         "under_18": user.under_18,
     }
+
+
+@router.post("/preferences/normalize-location")
+def normalize_preference_location(payload: dict, user: User = Depends(get_current_user)):
+    from app.services.geocode import normalize_location
+
+    return normalize_location(str(payload.get("query") or ""))
 
 
 @router.get("/preferences")
@@ -86,7 +102,33 @@ def put_preferences(
     prefs.pay_period = payload.pay_period if payload.pay_period in {"salary", "hourly"} else "salary"
     prefs.schedule = payload.schedule
     prefs.job_types = payload.job_types
+    prefs.career_profiles = [item for item in payload.career_profiles if item]
     prefs.radius_miles = payload.radius_miles
+    prefs.work_settings = [item for item in payload.work_settings if item]
+    prefs.willing_to_relocate = payload.willing_to_relocate
+    from app.services.geocode import normalize_location
+
+    if payload.location_query:
+        home = normalize_location(payload.location_query)
+        prefs.location_label = home["label"]
+        prefs.location_city = home["city"]
+        prefs.location_state = home["state"]
+        prefs.location_zip = home["zip"]
+        prefs.location_lat = home["lat"]
+        prefs.location_lon = home["lon"]
+        if home["label"]:
+            prefs.locations = [home["label"]]
+        if not payload.timezone and home["timezone"]:
+            prefs.timezone = home["timezone"]
+    if payload.timezone:
+        prefs.timezone = payload.timezone
+    relocated = normalize_location(payload.relocate_to)
+    prefs.relocate_to = relocated["label"] if payload.willing_to_relocate else ""
+    if payload.work_settings:
+        prefs.remote_only = payload.work_settings == ["remote"]
+    from app.services.candidate_graph import refresh_candidate
+
+    refresh_candidate(db, user, None, reparse=False)
     db.commit()
     return _prefs(prefs, user)
 

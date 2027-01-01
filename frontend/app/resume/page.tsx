@@ -12,12 +12,13 @@ type Resume = {
   email: string;
   phone: string;
   website: string;
-  experience: { title: string; company: string; dates: string; bullets: string[] }[];
+  experience: { title: string; company: string; location?: string; dates: string; bullets: string[] }[];
   education: { school: string; degree: string; dates: string }[];
   skills: string[];
   metrics: string[];
   certifications: string[];
   projects: { name: string; bullets: string[] }[];
+  suggested_skills?: string[];
   ai_note?: string;
   behavioral_qa: { q: string; a: string }[];
   behavioral_profile?: { summary?: string; strengths?: string[] };
@@ -37,6 +38,7 @@ const empty: Resume = {
   metrics: [""],
   certifications: [],
   projects: [],
+  suggested_skills: [],
   behavioral_qa: [{ q: "", a: "" }],
 };
 
@@ -63,7 +65,7 @@ export default function ResumePage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    await api("/api/resume", { method: "PUT", body: JSON.stringify({ ...resume, change_note: "Edited in resume builder" }) });
+    await api("/api/resume", { method: "PUT", body: JSON.stringify({ ...resume, suggested_skills: resume.suggested_skills || [], change_note: "Edited in resume builder" }) });
     setStatus("Saved");
     await loadVersions();
   }
@@ -181,6 +183,11 @@ export default function ResumePage() {
                 experience[idx] = { ...item, dates: e.target.value };
                 setResume({ ...resume, experience });
               }} />
+              <input className="px-3 py-2" value={item.location || ""} placeholder="Location" onChange={(e) => {
+                const experience = [...resume.experience];
+                experience[idx] = { ...item, location: e.target.value };
+                setResume({ ...resume, experience });
+              }} />
               <textarea className="px-3 py-2 col-span-3" value={(item.bullets || []).join("\n")} onChange={(e) => {
                 const experience = [...resume.experience];
                 experience[idx] = { ...item, bullets: e.target.value.split("\n") };
@@ -224,6 +231,27 @@ export default function ResumePage() {
           <label className="text-sm text-mute">
             Skills
             <textarea className="mt-1 w-full px-3 py-2 h-28" value={resume.skills.join(", ")} onChange={(e) => setResume({ ...resume, skills: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+            {(resume.suggested_skills || []).length > 0 && (
+              <div className="mt-3 space-y-2">
+                <p>Suggested from experience. Accept a skill to add it.</p>
+                <div className="flex flex-wrap gap-2">
+                  {(resume.suggested_skills || []).map((skill) => (
+                    <button
+                      key={skill}
+                      type="button"
+                      className="rounded-full border border-raised px-3 py-1 text-sm"
+                      onClick={() => setResume({
+                        ...resume,
+                        skills: resume.skills.includes(skill) ? resume.skills : [...resume.skills, skill],
+                        suggested_skills: (resume.suggested_skills || []).filter((item) => item !== skill),
+                      })}
+                    >
+                      Accept {skill}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </label>
           <label className="text-sm text-mute">
             Metrics

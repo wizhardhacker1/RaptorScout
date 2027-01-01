@@ -130,7 +130,7 @@ def test_live_provider_http_is_used_when_configured(client, monkeypatch):
             return FakeResponse()
 
     monkeypatch.setattr("app.llm.provider.httpx.Client", FakeClient)
-    monkeypatch.setattr("app.llm.provider.validate_public_url", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.llm.provider.validate_llm_url", lambda *args, **kwargs: None)
     _user(client, "live-ai@example.com")
     saved = client.put("/api/integrations/llm", json={"config": {"provider": "xai", "model": "grok-4-1-fast-non-reasoning", "api_key": "test-key-1234"}})
     assert saved.status_code == 200, saved.text

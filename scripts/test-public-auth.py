@@ -92,7 +92,7 @@ def main() -> int:
         page.goto(f"{BASE}/onboarding", wait_until="networkidle")
 
         page.get_by_role("button", name="experienced", exact=True).click()
-        page.fill('input[placeholder="Location or remote"]', "Austin")
+        page.fill('input[placeholder="ZIP, city, or address"]', "Austin, TX")
         page.get_by_role("button", name="Save profile", exact=True).click()
         page.wait_for_selector("text=Career targeting", timeout=15000)
         page.click("text=Save targets")

@@ -1,0 +1,39 @@
+# CI/test only. Not used by production setup or docker-compose.yml.
+services:
+  mock-llm:
+    build:
+      context: ./backend
+    command: ["python", "scripts/mock_llm_provider.py"]
+    expose:
+      - "8080"
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    environment:
+      LLM_FORCE_MOCK: "0"
+      LLM_PROVIDER: openai_compat
+      LLM_API_KEY: ci-mock-key
+      LLM_BASE_URL: http://mock-llm:8080/v1
+      LLM_MODEL: mock-model
+      LLM_TEST_ALLOWLIST: mock-llm
+    depends_on:
+      mock-llm:
+        condition: service_healthy
+
+  worker:
+    environment:
+      LLM_FORCE_MOCK: "0"
+      LLM_PROVIDER: openai_compat
+      LLM_API_KEY: ci-mock-key
+      LLM_BASE_URL: http://mock-llm:8080/v1
+      LLM_MODEL: mock-model
+      LLM_TEST_ALLOWLIST: mock-llm
+    depends_on:
+      mock-llm:
+        condition: service_healthy

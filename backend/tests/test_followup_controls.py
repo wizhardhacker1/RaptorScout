@@ -35,7 +35,7 @@ def test_tailor_does_not_invent_skills():
     tailored = tailor_resume(resume, {"title": "Python engineer", "company": "Aether", "description": "python fastapi"})
     assert set(tailored["skills"]) <= {"python", "fastapi"}
     assert tailored["experience"][0]["company"] == "Orbit"
-    assert tailored["materials_version"] == 3
+    assert tailored["materials_version"] == 4
 
 
 def test_llm_test_route_uses_mock_provider(client, monkeypatch):

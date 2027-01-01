@@ -7,7 +7,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.config import get_settings
-from app.ssrf import SSRFError, validate_public_url
+from app.ssrf import SSRFError, validate_llm_url
 
 
 class LLMProvider(Protocol):
@@ -118,7 +118,7 @@ class AnthropicProvider:
     def complete(self, prompt: str, *, system: str = "") -> str:
         if not live_llm_allowed():
             raise RuntimeError("real LLM calls are disabled in test/CI")
-        validate_public_url(self.base_url + "/v1/messages")
+        validate_llm_url(self.base_url + "/v1/messages")
         payload: dict[str, Any] = {
             "model": self.model,
             "max_tokens": 4000,
@@ -149,7 +149,7 @@ class OpenAICompatProvider:
     def complete(self, prompt: str, *, system: str = "") -> str:
         if not live_llm_allowed():
             raise RuntimeError("real LLM calls are disabled in test/CI")
-        validate_public_url(self.base_url + "/chat/completions")
+        validate_llm_url(self.base_url + "/chat/completions")
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -223,7 +223,7 @@ def provider_for_user(db, user_id: str) -> LLMProvider:
     provider, base, model, api_key = resolve_llm_config(config)
     if api_key and base and model:
         try:
-            validate_public_url(base)
+            validate_llm_url(base)
         except SSRFError:
             return get_llm_provider()
         if provider == "anthropic":
@@ -238,7 +238,7 @@ def get_llm_provider() -> LLMProvider:
     if force_mock:
         return MockLLMProvider()
     try:
-        validate_public_url(settings.llm_base_url)
+        validate_llm_url(settings.llm_base_url)
     except SSRFError:
         return MockLLMProvider()
     return OpenAICompatProvider(settings.llm_base_url, settings.llm_api_key, settings.llm_model)

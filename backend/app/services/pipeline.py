@@ -68,6 +68,17 @@ def prefs_dict(prefs: JobPreference | None) -> dict:
         "min_pay": prefs.min_pay or prefs.min_salary,
         "pay_period": prefs.pay_period or "salary",
         "job_types": prefs.job_types or [],
+        "career_profiles": prefs.career_profiles or [],
+        "location_label": prefs.location_label or "",
+        "location_city": prefs.location_city or "",
+        "location_state": prefs.location_state or "",
+        "location_lat": prefs.location_lat,
+        "location_lon": prefs.location_lon,
+        "work_settings": prefs.work_settings or [],
+        "willing_to_relocate": bool(prefs.willing_to_relocate),
+        "relocate_to": prefs.relocate_to or "",
+        "timezone": prefs.timezone or "",
+        "radius_miles": prefs.radius_miles or 25,
     }
 
 
@@ -248,12 +259,27 @@ def job_payload(job: Job) -> dict:
     }
 
 
+MATERIALS_VERSION = 4
+UNSUBMITTED = {"queued", "action_required", "needs_login"}
+
+
 def store_materials(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> bool:
     """Write tailored materials and the PDF. Does not change application status."""
     job_data = job_payload(job)
     from app.llm.provider import provider_for_user
+    from app.models import ResumeVersion
 
     tailored = tailor_resume(resume_data, job_data, provider_for_user(db, user.id))
+    version_id = resume_data.get("master_version_id") or ""
+    version_number = None
+    if version_id:
+        row = db.get(ResumeVersion, version_id)
+        version_number = row.version_number if row else None
+    tailored["materials_version"] = MATERIALS_VERSION
+    tailored["master_version_id"] = version_id
+    tailored["master_version_number"] = version_number
+    tailored["generated_at"] = datetime.now(timezone.utc).isoformat()
+    tailored["resume_source"] = resume_data.get("resume_source") or tailored.get("resume_source") or ""
     pdf = generate_resume_pdf(tailored, job_data)
     key = object_key_for(user.id, app.id)
     try:
@@ -270,6 +296,29 @@ def store_materials(db: Session, user: User, app: Application, job: Job, resume_
     app.qa_answers = tailored.get("qa_answers") or resume_data.get("behavioral_qa") or []
     app.interview_prep = interview_prep_pack(resume_data, job_data)
     return True
+
+
+def materials_are_stale(app: Application, resume: Resume | None) -> bool:
+    if app.status not in UNSUBMITTED:
+        return False
+    data = app.tailored_resume or {}
+    if data.get("materials_version") != MATERIALS_VERSION:
+        return True
+    current = (resume.current_version_id if resume else "") or ""
+    return (data.get("master_version_id") or "") != current
+
+
+def refresh_unsubmitted_materials(db: Session, user: User) -> int:
+    resume = user.resume or db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    if not resume:
+        return 0
+    merged, _label = merge_resume_sources(resume, user)
+    refreshed = 0
+    rows = db.query(Application).filter(Application.user_id == user.id, Application.status.in_(tuple(UNSUBMITTED))).all()
+    for app in rows:
+        if store_materials(db, user, app, app.job, merged):
+            refreshed += 1
+    return refreshed
 
 
 def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> None:

@@ -22,7 +22,8 @@ def interview_probability(
     reasons.append(f"Match score {score} contributes {estimate} points.")
 
     job_text = f"{job.get('title', '')} {job.get('description', '')}".lower()
-    skills = [str(skill).lower() for skill in (resume.get("skills") or [])]
+    graph = resume.get("candidate_graph") or {}
+    skills = [str(skill).lower() for skill in (resume.get("skills") or graph.get("skills") or [])]
     overlap = [skill for skill in skills if skill and skill in job_text]
     skill_pts = min(15, len(overlap) * 3)
     estimate += skill_pts
@@ -37,6 +38,19 @@ def interview_probability(
     estimate += title_pts
     reasons.append("Headline overlaps the job title." if title_pts else "Headline does not overlap the job title.")
 
+    matched_profile = str(job.get("matched_profile") or resume.get("matched_profile") or "")
+    if matched_profile:
+        from app.services.career_profiles import profile_hits
+
+        hits = profile_hits(matched_profile, f"{job.get('title', '')} {job.get('description', '')}")
+        profile_pts = 6 if hits else 0
+        estimate += profile_pts
+        reasons.append(
+            f"Selected profile {matched_profile} matches this posting."
+            if profile_pts
+            else f"Selected profile {matched_profile} does not overlap this posting."
+        )
+
     education = resume.get("education") or []
     edu_pts = 5 if education else 0
     estimate += edu_pts
@@ -48,7 +62,7 @@ def interview_probability(
     reasons.append(f"{len(experience)} experience entries add {exp_pts}.")
 
     profile = resume.get("behavioral_profile") or {}
-    strengths = profile.get("strengths") or []
+    strengths = profile.get("strengths") or graph.get("behavioral_strengths") or []
     answers = [item for item in (resume.get("behavioral_qa") or []) if (item.get("a") or "").strip()]
     if strengths:
         answers = answers or [{"a": " ".join(strengths)}]
@@ -67,8 +81,13 @@ def interview_probability(
     )
 
     remote_job = bool(job.get("remote")) or "remote" in (job.get("location") or "").lower()
-    location = (resume.get("location") or "").lower()
-    loc_pts = 5 if remote_job or (location and location in (job.get("location") or "").lower()) else 0
+    location = (resume.get("location") or (graph.get("location") or {}).get("label") or "").lower()
+    from app.services.geocode import normalize_location
+
+    home = normalize_location(resume.get("location") or (graph.get("location") or {}).get("label") or "")
+    job_place = normalize_location(job.get("location") or "")
+    same_city = bool(home.get("city") and job_place.get("city") and home["city"] == job_place["city"])
+    loc_pts = 5 if remote_job or same_city or (location and location in (job.get("location") or "").lower()) else 0
     estimate += loc_pts
     reasons.append("Location or remote fit adds 5." if loc_pts else "Location fit is unclear, so it adds 0.")
 

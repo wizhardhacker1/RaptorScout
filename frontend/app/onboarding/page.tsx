@@ -20,7 +20,10 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const [terms, setTerms] = useState<{ enabled: boolean; summary: string; accepted: boolean } | null>(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [field, setField] = useState("Software");
+  const [fields, setFields] = useState<string[]>(["Software"]);
+  const [profileNote, setProfileNote] = useState("");
+  const [profileSuggestions, setProfileSuggestions] = useState<{ profile: string; reason: string; source: string }[]>([]);
+  const [catalog, setCatalog] = useState<string[]>(["Software", "Healthcare", "Operations", "Education", "Trades"]);
   const [experience, setExperience] = useState("experienced");
   const [education, setEducation] = useState("Bachelor's degree");
   const [workType, setWorkType] = useState("full-time");
@@ -28,6 +31,10 @@ export default function OnboardingPage() {
   const [salaryBand, setSalaryBand] = useState("60000-90000");
   const [availability, setAvailability] = useState("immediate");
   const [locationChoice, setLocationChoice] = useState("");
+  const [workSettings, setWorkSettings] = useState<string[]>(["remote"]);
+  const [relocate, setRelocate] = useState(false);
+  const [relocateTo, setRelocateTo] = useState("");
+  const [timezone, setTimezone] = useState("");
   const [notes, setNotes] = useState("");
   const [under18, setUnder18] = useState(false);
   const [draft, setDraft] = useState<{ headline: string; summary: string; excerpt: string; skills?: string[]; education?: { degree: string }[] } | null>(null);
@@ -39,6 +46,20 @@ export default function OnboardingPage() {
         setAcceptedTerms(data.accepted);
       })
       .catch(() => setTerms(null));
+    api<{ suggestions: { profile: string; reason: string; source: string }[]; note: string; catalog: string[] }>("/api/onboarding/profile-suggestions")
+      .then((data) => {
+        setProfileSuggestions(data.suggestions || []);
+        setProfileNote(data.note || "");
+        if (data.catalog?.length) setCatalog(data.catalog);
+        const suggested = (data.suggestions || []).map((item) => item.profile);
+        if (suggested.length) setFields(suggested);
+      })
+      .catch(() => undefined);
+    api<{ location: string }>("/api/resume")
+      .then((resume) => {
+        if (resume.location) setLocationChoice(resume.location);
+      })
+      .catch(() => undefined);
   }, []);
 
   async function search(e: FormEvent) {
@@ -159,7 +180,14 @@ export default function OnboardingPage() {
               </button>
             </div>
           )}
-          <p className="text-sm text-mute">Or choose your profile</p>
+          <p className="text-sm text-mute">Choose one or more career profiles</p>
+          {profileNote && <p className="text-sm">{profileNote}</p>}
+          {profileSuggestions.map((item) => (
+            <p key={item.profile} className="text-sm text-mute">
+              {item.source === "ai" ? "Suggested by AI: " : "Suggested: "}
+              {item.profile}. {item.reason}
+            </p>
+          ))}
           <div className="flex flex-wrap gap-2">
             {["high_school", "college", "entry_level", "experienced", "career_changer", "executive"].map((item) => (
               <button key={item} type="button" className={`rounded-full border px-3 py-1 text-sm ${experience === item ? "bg-ink text-bg" : ""}`} onClick={() => setExperience(item)}>
@@ -168,8 +196,13 @@ export default function OnboardingPage() {
             ))}
           </div>
           <div className="flex flex-wrap gap-2">
-            {["Software", "Healthcare", "Operations", "Education", "Trades"].map((item) => (
-              <button key={item} type="button" className={`rounded-full border px-3 py-1 text-sm ${field === item ? "bg-ink text-bg" : ""}`} onClick={() => setField(item)}>
+            {catalog.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`rounded-full border px-3 py-1 text-sm ${fields.includes(item) ? "bg-ink text-bg" : ""}`}
+                onClick={() => setFields((current) => (current.includes(item) ? current.filter((value) => value !== item) : [...current, item]))}
+              >
                 {item}
               </button>
             ))}
@@ -188,13 +221,27 @@ export default function OnboardingPage() {
             <option value="contract">Contract</option>
             <option value="internship">Internship</option>
           </select>
-          <input className="px-3 py-2 w-full" placeholder="Location or remote" value={locationChoice} onChange={(e) => setLocationChoice(e.target.value)} />
-          <select className="px-3 py-2" value={radius} onChange={(e) => setRadius(e.target.value)}>
-            <option value="10">10 miles</option>
-            <option value="25">25 miles</option>
-            <option value="50">50 miles</option>
-            <option value="0">Remote only</option>
-          </select>
+          <label className="block text-sm text-mute col-span-2">
+            Location
+            <input className="mt-1 px-3 py-2 w-full" placeholder="ZIP, city, or address" value={locationChoice} onChange={(e) => setLocationChoice(e.target.value)} />
+            <span className="mt-1 block text-xs">ZIP, city, or address; used only to find jobs near you. Street address is not stored.</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {["remote", "hybrid", "on-site"].map((item) => (
+              <button key={item} type="button" className={`rounded-full border px-3 py-1 text-sm ${workSettings.includes(item) ? "bg-ink text-bg" : ""}`} onClick={() => setWorkSettings((current) => (current.includes(item) ? current.filter((value) => value !== item) : [...current, item]))}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <label className="block text-sm text-mute">
+            Commute radius: {radius} miles
+            <input className="mt-1 w-full" type="range" min={0} max={100} value={radius} onChange={(e) => setRadius(e.target.value)} />
+          </label>
+          <label className="text-sm text-mute flex items-center gap-2">
+            <input type="checkbox" checked={relocate} onChange={(e) => setRelocate(e.target.checked)} /> Willing to relocate
+          </label>
+          {relocate && <input className="px-3 py-2 w-full" placeholder="Relocate to city, state, or ZIP" value={relocateTo} onChange={(e) => setRelocateTo(e.target.value)} />}
+          <input className="px-3 py-2 w-full" placeholder="Time zone for remote roles" value={timezone} onChange={(e) => setTimezone(e.target.value)} />
           <select className="px-3 py-2" value={salaryBand} onChange={(e) => setSalaryBand(e.target.value)}>
             <option value="0-40000">Under 40k</option>
             <option value="40000-60000">40k-60k</option>
@@ -219,11 +266,15 @@ export default function OnboardingPage() {
               const built = await api<{ resume: Record<string, unknown> }>("/api/onboarding/profile", {
                 method: "POST",
                 body: JSON.stringify({
-                  field,
+                  fields,
                   experience_level: experience,
                   education,
                   work_type: workType,
                   location: locationChoice,
+                  work_settings: workSettings,
+                  willing_to_relocate: relocate,
+                  relocate_to: relocateTo,
+                  timezone,
                   radius_miles: Number(radius),
                   salary_band: salaryBand,
                   availability,

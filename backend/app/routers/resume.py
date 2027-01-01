@@ -28,6 +28,8 @@ def _serialize(resume: Resume) -> dict:
         "metrics": resume.metrics or [],
         "certifications": resume.certifications or [],
         "projects": resume.projects or [],
+        "suggested_skills": resume.suggested_skills or [],
+        "candidate_graph": resume.candidate_graph or {},
         "ai_note": resume.ai_note or "",
         "behavioral_qa": resume.behavioral_qa or [],
         "behavioral_profile": resume.behavioral_profile or {},
@@ -49,6 +51,7 @@ def _apply(resume: Resume, payload: ResumeIn) -> None:
     resume.metrics = [sanitize_text(m, 300) for m in payload.metrics]
     resume.certifications = [sanitize_text(item, 160) for item in payload.certifications]
     resume.projects = payload.projects
+    resume.suggested_skills = [sanitize_text(item, 80) for item in payload.suggested_skills]
     resume.behavioral_qa = payload.behavioral_qa
     if payload.behavioral_profile:
         resume.behavioral_profile = payload.behavioral_profile
@@ -76,6 +79,12 @@ def put_resume(
         db.flush()
     _apply(resume, payload)
     version = create_version(db, user, resume, payload.change_note or "Saved master resume")
+    from app.llm.provider import provider_for_user
+    from app.services.candidate_graph import refresh_candidate
+    from app.services.pipeline import refresh_unsubmitted_materials
+
+    refresh_candidate(db, user, provider_for_user(db, user.id), reparse=False)
+    refresh_unsubmitted_materials(db, user)
     db.commit()
     body = _serialize(resume)
     body["version_number"] = version.version_number
@@ -230,6 +239,15 @@ def upload_choice(
         raise HTTPException(status_code=400, detail="No uploaded resume is waiting")
     apply_uploaded_profile(resume, profile, mode)
     create_version(db, user, resume, f"Applied uploaded resume ({mode})")
+    from app.llm.provider import provider_for_user
+    from app.services.pipeline import refresh_unsubmitted_materials
+    from app.services.skill_suggest import suggest_skills
+
+    resume.suggested_skills = suggest_skills(resume.uploaded_text or "", profile, provider_for_user(db, user.id))
+    from app.services.candidate_graph import refresh_candidate
+
+    refresh_candidate(db, user, provider_for_user(db, user.id), reparse=False)
+    refresh_unsubmitted_materials(db, user)
     db.commit()
     return _serialize(resume)
 
@@ -301,6 +319,9 @@ def save_assessment(
     if follow:
         scored["follow_up"] = follow
     resume.behavioral_profile = scored
+    from app.services.candidate_graph import refresh_candidate
+
+    refresh_candidate(db, user, None, reparse=False)
     db.commit()
     return scored
 

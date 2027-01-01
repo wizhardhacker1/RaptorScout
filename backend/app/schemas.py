@@ -57,11 +57,16 @@ class HiredIn(BaseModel):
 
 
 class OnboardingProfileIn(BaseModel):
-    field: str = Field(min_length=1, max_length=120)
+    field: str = Field(default="", max_length=120)
+    fields: list[str] = []
     experience_level: str = Field(pattern="^(high_school|college|entry_level|experienced|career_changer|executive)$")
     education: str = Field(default="", max_length=200)
     work_type: str = Field(pattern="^(full-time|part-time|contract|internship)$")
     location: str = Field(default="", max_length=200)
+    work_settings: list[str] = []
+    willing_to_relocate: bool = False
+    relocate_to: str = Field(default="", max_length=200)
+    timezone: str = Field(default="", max_length=80)
     radius_miles: int = Field(default=25, ge=0, le=500)
     salary_band: str = Field(default="", max_length=40)
     availability: str = Field(default="", max_length=80)
@@ -118,6 +123,7 @@ class ResumeIn(BaseModel):
     metrics: list[str] = []
     certifications: list[str] = []
     projects: list[dict[str, Any]] = []
+    suggested_skills: list[str] = []
     behavioral_qa: list[dict[str, Any]] = []
     behavioral_profile: dict[str, Any] = {}
     change_note: str = ""
@@ -144,6 +150,12 @@ class PreferencesIn(BaseModel):
     pay_period: str = "salary"
     schedule: str = ""
     job_types: list[str] = []
+    career_profiles: list[str] = []
+    location_query: str = ""
+    work_settings: list[str] = []
+    willing_to_relocate: bool = False
+    relocate_to: str = ""
+    timezone: str = ""
     radius_miles: int = 25
 
 
