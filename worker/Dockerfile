@@ -14,7 +14,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 WORKDIR /app
 COPY backend/requirements.txt /app/requirements.txt
 RUN pip install --break-system-packages --no-cache-dir -r requirements.txt playwright==1.66.1 \
-    && pip install --break-system-packages --no-cache-dir 'virtualenv>=21.14.9' 'setuptools>=78.1.1' \
+    && pip install --break-system-packages --no-cache-dir 'virtualenv>=21.14.9' 'setuptools>=84.1.0' \
     && playwright install chromium \
     && python -m pip uninstall -y pip
 
