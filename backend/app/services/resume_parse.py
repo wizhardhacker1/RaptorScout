@@ -17,7 +17,8 @@ def parse_resume_isolated(filename: str, data: bytes) -> str:
     import os
     import resource
     import shutil
-    import subprocess
+    # The parser child is launched with a fixed argv and no shell.
+    import subprocess  # nosec B404
     import sys
     import tempfile
 
@@ -38,21 +39,24 @@ def parse_resume_isolated(filename: str, data: bytes) -> str:
         path = os.path.join(tmp, "upload.bin")
         with open(path, "wb") as handle:
             handle.write(data)
-        script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "parse_resume_isolated.py")
-        env = os.environ.copy()
-        env["http_proxy"] = ""
-        env["https_proxy"] = ""
-        env["HTTP_PROXY"] = ""
-        env["HTTPS_PROXY"] = ""
-        env["no_proxy"] = "*"
+        script = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "parse_resume_isolated.py"))
+        python = os.path.abspath(sys.executable)
+        env = {
+            "PATH": os.path.dirname(python),
+            "HOME": tempfile.gettempdir(),
+            "PYTHONPATH": os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUNBUFFERED": "1",
+        }
         try:
-            proc = subprocess.run(
-                [sys.executable, os.path.abspath(script), filename or "resume.pdf", path],
+            proc = subprocess.run(  # nosec B603
+                [python, script, filename or "resume.pdf", path],
                 capture_output=True,
                 timeout=5,
                 check=False,
                 preexec_fn=_limits,
                 env=env,
+                shell=False,
             )
         except subprocess.TimeoutExpired as exc:
             raise ResumeParseError("resume parse timed out") from exc

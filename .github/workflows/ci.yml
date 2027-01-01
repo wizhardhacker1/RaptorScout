@@ -77,6 +77,10 @@ jobs:
           shellcheck scripts/setup.sh
           chmod +x scripts/setup.sh scripts/test-setup.sh
           ./scripts/test-setup.sh
+      - name: Postgres and Redis data survival
+        run: |
+          chmod +x scripts/test-data-survival.sh
+          ./scripts/test-data-survival.sh
       - name: Validate Caddy config
         run: |
           cp .env.example .env
@@ -101,7 +105,7 @@ jobs:
         run: |
           python -m pip install -r requirements.txt pip-audit bandit
           pip-audit -r requirements.txt
-          bandit -q -r app -ll
+          bandit -r app scripts
       - name: npm audit production
         working-directory: frontend
         run: |
@@ -145,6 +149,22 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.ci.yml pull minio
           docker builder prune -af
           df -h /
+      - name: Worker Chromium PDF and page render
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.ci.yml run --rm --no-deps --entrypoint python worker -c '
+          from app.services.pdf_chromium import render_pdf_chromium
+          from app.services.chromium import launch_chromium
+          from playwright.sync_api import sync_playwright
+          pdf = render_pdf_chromium("<html><body><h1>Resume</h1></body></html>")
+          assert pdf.startswith(b"%PDF"), pdf[:20]
+          with sync_playwright() as p:
+              browser = launch_chromium(p)
+              page = browser.new_page()
+              page.goto("data:text/html,<h1>apply</h1>")
+              assert "apply" in page.content()
+              browser.close()
+          print("worker chromium ok")
+          '
       - name: Caddy CSP header
         run: |
           docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d
@@ -190,5 +210,5 @@ jobs:
           curl -fsSL -o /tmp/trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           tar -xzf /tmp/trivy.tgz -C /tmp trivy
           for img in $(docker compose -f docker-compose.yml -f docker-compose.ci.yml images -q | sort -u); do
-            /tmp/trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
+            /tmp/trivy image --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignorefile .trivyignore --exit-code 1 "$img"
           done

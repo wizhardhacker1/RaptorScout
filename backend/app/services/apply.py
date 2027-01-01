@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -62,7 +63,9 @@ def apply_to_job(job: dict[str, Any], resume_pdf: bytes, applicant: dict[str, An
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            from app.services.chromium import launch_chromium
+
+            browser = launch_chromium(p)
             context = browser.new_context(accept_downloads=False)
             page = context.new_page()
             page.goto(apply_url, wait_until="domcontentloaded", timeout=30000)
@@ -112,5 +115,6 @@ def _fill_common(page, applicant: dict[str, Any]) -> bool:
                 loc.fill(value)
                 filled_any = True
         except Exception:
+            logging.getLogger(__name__).info("skipped an application field that could not be filled")
             continue
     return filled_any

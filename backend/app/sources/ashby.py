@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+import httpx
 
 from app.sources.base import DiscoveredJob
 from app.sources.http import get_json
+from app.ssrf import SSRFError
 
 
 class AshbySource:
@@ -18,7 +22,8 @@ class AshbySource:
             url = f"https://api.ashbyhq.com/posting-api/job-board/{token}"
             try:
                 payload = get_json(url)
-            except Exception:
+            except (httpx.HTTPError, SSRFError, ValueError, OSError):
+                logging.getLogger(__name__).warning("ashby board fetch failed for %s", token)
                 continue
             for item in payload.get("jobs") or []:
                 loc = item.get("location") or ""

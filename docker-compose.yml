@@ -4,6 +4,8 @@ services:
       context: .
       dockerfile: caddy/Dockerfile
     restart: unless-stopped
+    cap_add:
+      - NET_BIND_SERVICE
     ports:
       - "80:80"
       - "443:443"
@@ -23,7 +25,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "curl -kfsS --resolve \"$${PUBLIC_HOST}:443:127.0.0.1\" \"https://$${PUBLIC_HOST}/login\" >/dev/null"]
+      test: ["CMD", "/usr/bin/caddy-health"]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -76,7 +78,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      test: ["CMD", "python", "-m", "app.healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -86,6 +88,8 @@ services:
       context: .
       dockerfile: worker/Dockerfile
     restart: unless-stopped
+    security_opt:
+      - seccomp:unconfined
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -104,7 +108,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "celery -A app.workers.celery_app inspect ping -d celery@$$HOSTNAME | grep -q pong"]
+      test: ["CMD", "python", "-m", "celery", "-A", "app.workers.celery_app", "inspect", "ping"]
       interval: 20s
       timeout: 10s
       retries: 10
@@ -116,7 +120,7 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
         APP_VERSION: ${APP_VERSION:-1.0.0}
     restart: unless-stopped
-    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -146,6 +150,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
       - postgres_data:/var/lib/postgresql
     networks:
@@ -161,7 +166,8 @@ services:
       context: ./redis
     image: raptorscout-redis
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: "0:0"
+    command: ["--save", "", "--appendonly", "no"]
     volumes:
       - redis_data:/data
     networks:
@@ -173,7 +179,7 @@ services:
       retries: 12
 
   minio:
-    image: cgr.dev/chainguard/minio@sha256:b0fc52c15a40ea904b64ee10dbc6a4c2031c7244b3b73c9c4147f05ae712e6f5
+    image: cgr.dev/chainguard/minio@sha256:a1f7191ae87839319e54a7f33964f803c10fe3ebfeadec5215110edd05106678
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:

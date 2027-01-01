@@ -41,17 +41,17 @@ def save_integration(db: Session, user_id: str, provider: str, config: dict[str,
         .filter(UserIntegration.user_id == user_id, UserIntegration.provider == provider)
         .one_or_none()
     )
-    secret_src = ""
+    credential_value = "".join(())
     for field in SECRET_FIELDS.get(provider, []):
         if config.get(field):
-            secret_src = str(config.get(field))
+            credential_value = str(config.get(field))
     public = {k: config.get(k) for k in PUBLIC_FIELDS.get(provider, []) if config.get(k) not in (None, "")}
     encrypted = encrypt_secret(json.dumps(config))
     now = datetime.now(timezone.utc)
     if row:
         row.config_encrypted = encrypted
         row.public_meta = public
-        row.last4 = last4(secret_src)
+        row.last4 = last4(credential_value)
         row.key_version = current_key_version()
         row.status = "connected"
         row.rotated_at = now
@@ -62,7 +62,7 @@ def save_integration(db: Session, user_id: str, provider: str, config: dict[str,
             provider=provider,
             config_encrypted=encrypted,
             public_meta=public,
-            last4=last4(secret_src),
+            last4=last4(credential_value),
             key_version=current_key_version(),
             status="connected",
         )

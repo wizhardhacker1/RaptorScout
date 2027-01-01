@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+import httpx
 
 from app.sources.base import DiscoveredJob
 from app.sources.http import get_json
+from app.ssrf import SSRFError
 
 
 class LeverSource:
@@ -18,7 +22,8 @@ class LeverSource:
             url = f"https://api.lever.co/v0/postings/{token}?mode=json"
             try:
                 payload = get_json(url)
-            except Exception:
+            except (httpx.HTTPError, SSRFError, ValueError, OSError):
+                logging.getLogger(__name__).warning("lever board fetch failed for %s", token)
                 continue
             if not isinstance(payload, list):
                 continue

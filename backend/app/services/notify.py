@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import smtplib
 import time
 from email.message import EmailMessage
@@ -85,6 +86,7 @@ def dispatch_outbound_webhooks(db: Session, user: User, event: str, payload: dic
             with httpx.Client(timeout=8.0, follow_redirects=False) as client:
                 client.post(hook.url, content=body, headers=headers)
         except Exception:
+            logging.getLogger(__name__).exception("outbound webhook delivery failed")
             continue
 
 

@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -41,5 +43,5 @@ def trigger_discover(
 
         discover_user.delay(user.id)
     except Exception:
-        pass
+        logging.getLogger(__name__).exception("background discovery enqueue failed")
     return {"created": created}
