@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { api } from "@/lib/api";
 
-type Row = { provider: string; last4: string; status: string; last_error: string; public_meta?: Record<string, string> };
+type Row = { provider: string; last4: string; status: string; last_error: string; last_test_at?: string | null; public_meta?: Record<string, string> };
 
 type Field = { name: string; label: string; secret?: boolean; optional?: boolean; placeholder?: string; options?: string[] };
 
@@ -106,6 +106,7 @@ export default function IntegrationsPage() {
   const [aiProvider, setAiProvider] = useState("xai");
   const [agentToken, setAgentToken] = useState("");
   const [message, setMessage] = useState("");
+  const [aiNote, setAiNote] = useState("");
   const guide = useMemo(() => GUIDES.find((item) => item.id === open) || GUIDES[0], [open]);
   const saved = rows.find((row) => row.provider === guide.id);
 
@@ -177,7 +178,13 @@ export default function IntegrationsPage() {
   }
 
   const ai = rows.find((row) => row.provider === "llm");
-  const aiStatus = !ai ? "Not configured" : ai.status === "failing" ? `Error: ${ai.last_error || "The last test failed."}` : "Connected";
+  const aiStatus = !ai
+    ? "Not configured"
+    : ai.status === "failing"
+      ? `Error: ${ai.last_error || "The last test failed."}`
+      : ai.last_test_at
+        ? "Connected"
+        : "Saved, not tested";
 
   async function saveAi(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -198,12 +205,13 @@ export default function IntegrationsPage() {
   }
 
   async function testAi() {
+    setAiNote("Testing…");
     try {
-      const result = await api<{ detail?: string }>("/api/integrations/llm/test", { method: "POST" });
-      setMessage(result.detail || "AI connection test passed.");
+      const result = await api<{ detail?: string; ok?: boolean }>("/api/integrations/llm/test", { method: "POST" });
+      setAiNote(result.detail || "Connected.");
       await load();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "AI connection test failed");
+      setAiNote(err instanceof Error ? err.message : "AI connection test failed");
       await load();
     }
   }
@@ -225,6 +233,7 @@ export default function IntegrationsPage() {
           </div>
           <p className="text-sm">{aiStatus}</p>
         </div>
+        {aiNote && <p className="text-sm">{aiNote}</p>}
         <form onSubmit={saveAi} className="grid gap-3 md:grid-cols-2">
           <label className="text-sm text-mute">Provider
             <select className="mt-1 block w-full px-3 py-2" value={aiProvider} onChange={(e) => setAiProvider(e.target.value)}>

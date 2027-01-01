@@ -6,7 +6,7 @@ Each discovered job is scored against your target titles, skills, location, and 
 
 ## Materials
 
-For a matched role, the app builds a tailored resume and a cover letter from facts already on your resume. It does not add employers, dates, or degrees that are not in the source resume. The PDF contains the resume and, when present, the cover letter.
+For a matched role, the app builds a tailored resume and a cover letter from the uploaded resume and the resume builder. Builder edits win when both exist. It reorders skills and experience for the job and does not add employers, dates, or degrees that are not in the source resume. The materials page names the source that was used. The PDF contains the resume and, when present, the cover letter.
 
 ## Review
 

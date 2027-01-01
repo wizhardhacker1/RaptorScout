@@ -16,6 +16,7 @@ type SystemStatus = {
 export default function SystemPage() {
   const [data, setData] = useState<SystemStatus | null>(null);
   const [activity, setActivity] = useState<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] } | null>(null);
+  const [boards, setBoards] = useState<{ source: string; disabled: boolean; max_per_hour: number; max_per_day: number; respect_robots: boolean; respect_terms: boolean; health: { last_error: string; consecutive_failures: number; login_ok: boolean; selector_ok: boolean; last_run_at: string | null } }[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -25,6 +26,9 @@ export default function SystemPage() {
     api<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] }>("/api/admin/activity")
       .then(setActivity)
       .catch(() => setActivity(null));
+    api<{ boards: typeof boards }>("/api/admin/boards")
+      .then((data) => setBoards(data.boards))
+      .catch(() => setBoards([]));
   }, []);
 
   return (
@@ -54,6 +58,49 @@ export default function SystemPage() {
             <div className="text-sm text-mute">Update command</div>
             <pre className="mt-3 text-sm">{data.update_command}</pre>
             <p className="text-xs text-mute mt-3">{data.notes}</p>
+          </section>
+          <section className="panel p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg">Board health</h2>
+              <button
+                className="text-sm underline"
+                onClick={async () => {
+                  await api("/api/admin/boards/health-check", { method: "POST" });
+                  const data = await api<{ boards: typeof boards }>("/api/admin/boards");
+                  setBoards(data.boards);
+                }}
+              >
+                Check now
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {boards.map((board) => (
+                <div key={board.source} className="border-t border-raised pt-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span>{board.source}</span>
+                    <span className="text-mute">{board.disabled ? "Disabled" : "Enabled"}</span>
+                  </div>
+                  <p className="text-mute mt-1">
+                    Limit {board.max_per_hour}/hour, {board.max_per_day}/day · robots {board.respect_robots ? "on" : "off"} · terms {board.respect_terms ? "on" : "off"}
+                  </p>
+                  <p className="text-mute">
+                    Failures in a row {board.health.consecutive_failures} · login {board.health.login_ok ? "ok" : "failed"} · selectors {board.health.selector_ok ? "ok" : "failed"}
+                    {board.health.last_run_at ? ` · ${board.health.last_run_at}` : ""}
+                  </p>
+                  {board.health.last_error && <p>Last error: {board.health.last_error}</p>}
+                  <button
+                    className="mt-2 underline"
+                    onClick={async () => {
+                      await api(`/api/admin/boards/${board.source}`, { method: "PUT", body: JSON.stringify({ disabled: !board.disabled }) });
+                      const data = await api<{ boards: typeof boards }>("/api/admin/boards");
+                      setBoards(data.boards);
+                    }}
+                  >
+                    {board.disabled ? "Enable board" : "Disable board"}
+                  </button>
+                </div>
+              ))}
+            </div>
           </section>
           {activity && (
             <section className="panel p-6">

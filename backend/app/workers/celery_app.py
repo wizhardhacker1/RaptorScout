@@ -41,5 +41,9 @@ celery_app.conf.update(
             "task": "app.workers.tasks.send_daily_digests",
             "schedule": crontab(hour=13, minute=0),
         },
+        "board-health": {
+            "task": "app.workers.tasks.check_board_health",
+            "schedule": crontab(minute="*/30"),
+        },
     },
 )

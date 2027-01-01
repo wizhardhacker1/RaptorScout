@@ -29,8 +29,10 @@ def render_cover_letter_html(resume: dict[str, Any], job: dict[str, Any] | None,
     role = f" I am writing to apply for the {title} role." if title else ""
     return f"""
   <section class="letter">
-    <h1>{name}</h1>
-    <p class="contact">{contact}</p>
+    <header class="band">
+      <h1>{name}</h1>
+      <p class="contact">{contact}</p>
+    </header>
     <p class="letter-meta">{company}{(' · ' + title) if title else ''}</p>
     <p>{greeting}{role}</p>
     {body or '<p>No cover letter text was generated.</p>'}
@@ -55,6 +57,7 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
     ]
     contact = " · ".join(escape(b) for b in contact_bits if b)
     summary = sanitize_html(resume.get("summary_html") or "")
+    source = escape(sanitize_text(resume.get("resume_source") or "", 200))
     target = ""
     if job:
         target = (
@@ -66,10 +69,12 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
     for item in resume.get("experience") or []:
         bullets = item.get("bullets") or []
         exp_html.append(
-            "<section class='block'>"
-            f"<h3>{escape(sanitize_text(item.get('title') or '', 200))}</h3>"
-            f"<p class='meta'>{escape(sanitize_text(item.get('company') or '', 200))} · "
-            f"{escape(sanitize_text(item.get('dates') or '', 80))}</p>"
+            "<section class='role'>"
+            "<table class='role-head'><tr>"
+            f"<td><h3>{escape(sanitize_text(item.get('title') or '', 200))}</h3>"
+            f"<p class='meta'>{escape(sanitize_text(item.get('company') or '', 200))}</p></td>"
+            f"<td class='dates'>{escape(sanitize_text(item.get('dates') or '', 80))}</td>"
+            "</tr></table>"
             f"<ul>{_li(bullets)}</ul>"
             "</section>"
         )
@@ -77,16 +82,17 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
     edu_html = []
     for item in resume.get("education") or []:
         edu_html.append(
-            "<p>"
-            f"<strong>{escape(sanitize_text(item.get('school') or '', 200))}</strong> — "
-            f"{escape(sanitize_text(item.get('degree') or '', 200))} "
-            f"{escape(sanitize_text(item.get('dates') or '', 80))}"
-            "</p>"
+            "<table class='role-head'><tr>"
+            f"<td><strong>{escape(sanitize_text(item.get('school') or item.get('degree') or '', 200))}</strong>"
+            f"<p class='meta'>{escape(sanitize_text(item.get('degree') or '', 200))}</p></td>"
+            f"<td class='dates'>{escape(sanitize_text(item.get('dates') or '', 80))}</td>"
+            "</tr></table>"
         )
 
-    skills = ", ".join(escape(sanitize_text(s, 80)) for s in (resume.get("skills") or []))
+    chips = "".join(
+        f"<span class='chip'>{escape(sanitize_text(skill, 80))}</span>" for skill in (resume.get("skills") or [])
+    )
     metrics = _li(resume.get("metrics") or [])
-
     letter = sanitize_text(resume.get("cover_letter") or "", 4000)
     letter_html = render_cover_letter_html(resume, job, letter) if letter else ""
     return f"""<!doctype html>
@@ -95,35 +101,50 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
 <meta charset="utf-8"/>
 <title>{name} Resume</title>
 <style>
-  @page {{ size: Letter; margin: 0.7in; }}
-  body {{ font-family: "Liberation Sans", Arial, sans-serif; color: #1a1a1a; font-size: 10.5pt; line-height: 1.45; }}
+  @page {{ size: Letter; margin: 0.6in; }}
+  body {{ font-family: "Liberation Sans", Arial, sans-serif; color: #1a1a1a; font-size: 10.5pt; line-height: 1.45; margin: 0; }}
+  .band {{ background: #111; color: #fff; padding: 18px 22px 14px; }}
+  .band h1 {{ color: #fff; margin: 0; }}
+  .band .contact, .band .headline {{ color: #f2f2f2; }}
+  .rule {{ height: 4px; background: #111; margin: 0 0 14px; }}
   h1 {{ font-size: 22pt; margin: 0 0 2px; letter-spacing: -0.02em; }}
-  h2 {{ font-size: 11pt; text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 1.5px solid #1a1a1a; padding-bottom: 3px; margin: 18px 0 8px; }}
+  h2 {{ font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.14em; border-bottom: 1px solid #111; padding-bottom: 3px; margin: 16px 0 8px; }}
   h3 {{ font-size: 11pt; margin: 0; }}
-  .meta, .contact, .target, .letter-meta {{ color: #333; margin: 2px 0 6px; }}
-  .headline {{ font-size: 12pt; margin: 0 0 4px; }}
+  .meta, .contact, .target, .letter-meta, .source {{ color: #333; margin: 2px 0 6px; }}
+  .headline {{ font-size: 12pt; margin: 4px 0; }}
+  .wrap {{ padding: 0 4px; }}
   ul {{ margin: 4px 0 8px 18px; padding: 0; }}
   li {{ margin: 0 0 3px; }}
-  .block {{ margin-bottom: 10px; }}
+  .role {{ margin-bottom: 10px; }}
+  .role-head {{ width: 100%; border-collapse: collapse; }}
+  .dates {{ text-align: right; white-space: nowrap; color: #333; width: 28%; vertical-align: top; }}
+  .chip {{ display: inline-block; border: 1px solid #111; border-radius: 999px; padding: 1px 8px; margin: 0 6px 6px 0; font-size: 9.5pt; }}
   .letter {{ page-break-before: always; }}
   .letter p {{ margin: 0 0 10px; }}
+  .letter .band {{ margin: 0 0 12px; }}
 </style>
 </head>
 <body>
-  <h1>{name}</h1>
-  <p class="headline">{headline}</p>
-  <p class="contact">{contact}</p>
+  <header class="band">
+    <h1>{name}</h1>
+    <p class="headline">{headline}</p>
+    <p class="contact">{contact}</p>
+  </header>
+  <div class="rule"></div>
+  <div class="wrap">
   {target}
+  {f'<p class="source">Source: {source}</p>' if source else ''}
   <h2>Summary</h2>
   <div>{summary}</div>
+  <h2>Skills</h2>
+  <p>{chips or 'None listed.'}</p>
   <h2>Experience</h2>
   {''.join(exp_html) or '<p>None listed.</p>'}
   <h2>Education</h2>
   {''.join(edu_html) or '<p>None listed.</p>'}
-  <h2>Skills</h2>
-  <p>{skills or 'None listed.'}</p>
   <h2>Selected results</h2>
   <ul>{metrics or '<li>None listed.</li>'}</ul>
+  </div>
   {letter_html}
 </body>
 </html>

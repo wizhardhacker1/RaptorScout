@@ -40,9 +40,11 @@ def record_source_run(
     row.key_configured = key_configured
     if error:
         row.error_count = (row.error_count or 0) + 1
+        row.consecutive_failures = (row.consecutive_failures or 0) + 1
         row.last_error = sanitize_error(error)
     else:
         row.success_count = (row.success_count or 0) + 1
+        row.consecutive_failures = 0
         row.last_error = ""
         row.jobs_24h = jobs_found
         row.jobs_7d = (row.jobs_7d or 0) + jobs_found

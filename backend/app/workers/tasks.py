@@ -50,6 +50,19 @@ def render_html_pdf_b64(html: str) -> str:
     return base64.b64encode(render_pdf_chromium(html)).decode("ascii")
 
 
+@celery_app.task(name="app.workers.tasks.check_board_health")
+def check_board_health() -> int:
+    from app.services.boards import check_all_boards
+
+    db = _db()
+    try:
+        results = check_all_boards(db)
+        db.commit()
+        return len(results)
+    finally:
+        db.close()
+
+
 @celery_app.task(name="app.workers.tasks.discover_user")
 def discover_user(user_id: str) -> int:
     db = _db()

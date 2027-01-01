@@ -42,6 +42,7 @@ class User(Base):
     review_mode: Mapped[str] = mapped_column(String(20), default="auto")
     auto_submit_threshold: Mapped[int] = mapped_column(Integer, default=85)
     review_floor: Mapped[int] = mapped_column(Integer, default=70)
+    vault_rotate_days: Mapped[int] = mapped_column(Integer, default=90)
     interview_state: Mapped[dict] = mapped_column(JSON, default=dict)
     under_18: Mapped[bool] = mapped_column(Boolean, default=False)
     notify_prefs: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -99,6 +100,8 @@ class Resume(Base):
     skills: Mapped[list] = mapped_column(JSON, default=list)
     metrics: Mapped[list] = mapped_column(JSON, default=list)
     behavioral_qa: Mapped[list] = mapped_column(JSON, default=list)
+    uploaded_text: Mapped[str] = mapped_column(Text, default="")
+    uploaded_profile: Mapped[dict] = mapped_column(JSON, default=dict)
     current_version_id: Mapped[str] = mapped_column(String(36), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -121,6 +124,7 @@ class JobPreference(Base):
     lever_companies: Mapped[list] = mapped_column(JSON, default=list)
     ashby_boards: Mapped[list] = mapped_column(JSON, default=list)
     paused_sources: Mapped[list] = mapped_column(JSON, default=list)
+    board_opt_out: Mapped[list] = mapped_column(JSON, default=list)
     auto_apply: Mapped[bool] = mapped_column(Boolean, default=False)
     min_pay: Mapped[int] = mapped_column(Integer, default=0)
     pay_period: Mapped[str] = mapped_column(String(20), default="salary")
@@ -346,6 +350,21 @@ class SourceHealth(Base):
     rate_limited: Mapped[bool] = mapped_column(Boolean, default=False)
     last_error: Mapped[str] = mapped_column(String(300), default="")
     key_configured: Mapped[bool] = mapped_column(Boolean, default=False)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    login_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+    selector_ok: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class BoardPolicy(Base):
+    __tablename__ = "board_policies"
+
+    source: Mapped[str] = mapped_column(String(40), primary_key=True)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    max_per_hour: Mapped[int] = mapped_column(Integer, default=6)
+    max_per_day: Mapped[int] = mapped_column(Integer, default=20)
+    respect_robots: Mapped[bool] = mapped_column(Boolean, default=True)
+    respect_terms: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class BookmarkSave(Base):

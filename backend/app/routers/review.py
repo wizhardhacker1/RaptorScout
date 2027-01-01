@@ -6,10 +6,10 @@ from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import Application, Resume, User
 from app.services.pdf import generate_resume_pdf
-from app.services.pipeline import applications_today, approve_application, tailor_and_store
+from app.services.pipeline import applications_today, approve_application, store_materials, tailor_and_store
 from app.services.review import pdf_hash
 from app.services.storage import get_pdf, object_key_for, put_pdf
-from app.services.tailor import resume_to_dict
+from app.services.tailor import merge_resume_sources, resume_to_dict
 
 router = APIRouter(prefix="/applications", tags=["review"])
 
@@ -36,6 +36,14 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
     app = _owned(db, user, application_id)
     resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
     master = resume_to_dict(resume, user) if resume else {}
+    source_label = ""
+    if resume:
+        merged, source_label = merge_resume_sources(resume, user)
+        master = merged
+        if (app.tailored_resume or {}).get("materials_version") != 2:
+            store_materials(db, user, app, app.job, merged)
+            db.commit()
+            db.refresh(app)
     return {
         "id": app.id,
         "status": app.status,
@@ -43,6 +51,7 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
         "match_breakdown": app.match_breakdown or {},
         "match_explanation": app.match_explanation or [],
         "master_resume": master,
+        "resume_source": source_label or (app.tailored_resume or {}).get("resume_source") or "",
         "tailored_resume": app.tailored_resume or {},
         "cover_letter": app.cover_letter,
         "qa_answers": app.qa_answers or [],
@@ -92,7 +101,8 @@ def regenerate(
 ):
     app = _owned(db, user, application_id)
     resume = db.query(Resume).filter(Resume.user_id == user.id).one()
-    tailor_and_store(db, user, app, app.job, resume_to_dict(resume, user))
+    merged, _label = merge_resume_sources(resume, user)
+    tailor_and_store(db, user, app, app.job, merged)
     db.commit()
     return {"id": app.id, "status": app.status, "pdf_sha256": app.pdf_sha256}
 

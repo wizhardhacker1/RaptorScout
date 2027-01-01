@@ -66,9 +66,12 @@ export default function AdminUsersPage() {
         {users.map((user) => (
           <li key={user.id} className="rounded-2xl border border-raised/70 p-4 space-y-4">
             <div>
-              <div className="font-medium">{user.full_name || user.email}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="font-medium">{user.full_name || user.email}</div>
+                <span className="rounded-full border border-raised px-2 py-0.5 text-xs uppercase tracking-wide">{user.role}</span>
+              </div>
               <div className="text-sm text-mute">
-                {user.email} · {user.role} · {user.disabled ? "disabled" : "active"} · MFA {user.mfa_enabled ? "on" : "off"}
+                {user.email} · {user.disabled ? "disabled" : "active"} · MFA {user.mfa_enabled ? "on" : "off"}
                 {user.trial.expired ? " · trial expired" : user.trial.active ? " · trial active" : ""}
               </div>
             </div>
@@ -81,9 +84,31 @@ export default function AdminUsersPage() {
               <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/reset-password`)}>Reset password</button>
               <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/reset-mfa`)}>Reset MFA</button>
               {staffRole === "admin" && (
-                <button className="underline" onClick={() => act(`/api/admin/users/${user.id}/role`, { role: user.role === "support" ? "user" : "support" })}>
-                  {user.role === "support" ? "Make user" : "Make support"}
-                </button>
+                <label className="text-sm text-mute">
+                  Role
+                  <select
+                    className="mt-1 block px-3 py-2"
+                    value={user.role}
+                    title="Support can list users, reset passwords and MFA, and mark invoices paid or disputed. Support cannot change roles, disable accounts, grant trials, edit billing settings, waive invoices, or open System."
+                    onChange={async (e) => {
+                      const next = e.target.value;
+                      if (next === user.role) return;
+                      const ok = window.confirm(`Change ${user.email} from ${user.role} to ${next}?`);
+                      if (!ok) {
+                        e.target.value = user.role;
+                        return;
+                      }
+                      await act(`/api/admin/users/${user.id}/role`, { role: next });
+                    }}
+                  >
+                    <option value="user">User</option>
+                    <option value="support">Support</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <span className="mt-1 block text-xs max-w-md">
+                    Support can search users, reset a password or MFA, view billing, export invoices, and mark an invoice paid or disputed. Support cannot change roles, disable accounts, grant trials, change billing settings, waive or discount invoices, or open System.
+                  </span>
+                </label>
               )}
             </div>
             {staffRole === "admin" && (

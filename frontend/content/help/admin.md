@@ -6,7 +6,15 @@ Search by email or name. Disable or enable an account, reset a password, or rese
 
 Grant trial asks for trial days and trial applications. Those two fields set the length and the application limit of the trial.
 
-Make support gives a user the support role. Support can open Users and Billing admin. Only an admin can change billing settings, waive invoices, or open System.
+Each user shows a role badge. An admin changes the role with the User / Support / Admin selector and confirms the change.
+
+Support can search users, open a user record, reset a password, reset MFA, open Billing admin, view billing settings, list invoices, export the invoice CSV, and mark an invoice paid or disputed.
+
+Support cannot change roles, disable or enable an account, grant a trial, change billing settings, create invoices for people already marked hired, waive or discount an invoice, open System, or read the admin activity log.
+
+## Boards
+
+Board health shows each board's last check, last error, login check, and selector check. An admin can disable a board, set hourly and daily apply limits, and choose whether workers honor robots.txt and board terms. A board pauses itself after three failed health checks. Users can also put a board or company on a do-not-apply list.
 
 ## Billing
 
