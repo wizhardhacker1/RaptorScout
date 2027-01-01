@@ -18,7 +18,7 @@ type Resume = {
   projects?: { name?: string; bullets?: string[] }[];
   ai_note?: string;
   resume_source?: string;
-  experience?: { title?: string; company?: string; dates?: string; bullets?: string[] }[];
+  experience?: { title?: string; company?: string; location?: string; dates?: string; bullets?: string[] }[];
   education?: { school?: string; degree?: string; dates?: string }[];
 };
 
@@ -28,6 +28,8 @@ type Review = {
   resume_source?: string;
   account_name?: string;
   account_email?: string;
+  can_regenerate?: boolean;
+  generated_from?: { version_number?: number | null; generated_at?: string };
   job: { title: string; company: string };
 };
 
@@ -39,6 +41,11 @@ export default function MaterialsPage() {
   const params = useParams<{ id: string }>();
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setReview(await api<Review>(`/api/applications/${params.id}/review`));
+  }
 
   useEffect(() => {
     api<Review>(`/api/applications/${params.id}/review`)
@@ -60,11 +67,37 @@ export default function MaterialsPage() {
             {review ? `${review.job.title} at ${review.job.company}` : "Application materials"}
           </h1>
           {source && <p className="mt-2 text-sm text-mute">Source: {source}</p>}
+          {review?.generated_from?.generated_at && (
+            <p className="mt-2 text-sm text-mute">
+              Generated from resume version {review.generated_from.version_number ?? "current"} at {new Date(review.generated_from.generated_at).toLocaleString()}
+            </p>
+          )}
           {resume.ai_note && <p className="mt-2 text-sm">{resume.ai_note}</p>}
         </div>
-        <a className="rounded-full bg-ink text-bg px-4 py-2 text-sm" href={`/api/applications/${params.id}/pdf/download`}>
-          Download PDF
-        </a>
+        <div className="flex gap-3">
+          {review?.can_regenerate && (
+            <button
+              className="rounded-full border border-raised px-4 py-2 text-sm"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await api(`/api/applications/${params.id}/review/regenerate`, { method: "POST" });
+                  await load();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Could not regenerate materials");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Regenerate
+            </button>
+          )}
+          <a className="rounded-full bg-ink text-bg px-4 py-2 text-sm" href={`/api/applications/${params.id}/pdf/download`}>
+            Download PDF
+          </a>
+        </div>
       </div>
       {error && <p className="mt-4 text-sm">{error}</p>}
       {review && (
@@ -92,7 +125,7 @@ export default function MaterialsPage() {
                   <div className="flex justify-between gap-4">
                     <div>
                       <p className="font-medium">{item.title}</p>
-                      <p className="text-sm text-neutral-700">{item.company}</p>
+                      <p className="text-sm text-neutral-700">{[item.company, item.location].filter(Boolean).join(" · ")}</p>
                     </div>
                     <p className="text-sm text-neutral-600 whitespace-nowrap">{item.dates}</p>
                   </div>

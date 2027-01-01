@@ -64,7 +64,25 @@ def score_job_detailed(
         rules.append(_rule("title", True, 20, 20, "No target titles set; title scored neutrally."))
         explanation.append("No target titles set; title scored neutrally.")
 
-    skills = [s.lower() for s in (resume.get("skills") or [])]
+    from app.services.career_profiles import best_profile
+
+    profiles = [item for item in (prefs.get("career_profiles") or []) if item]
+    matched_profile, profile_hits = best_profile(profiles, job) if profiles else ("", [])
+    if profiles:
+        profile_pts = 20 if matched_profile and profile_hits else 0
+        score += profile_pts
+        detail = (
+            f"Matched profile: {matched_profile}."
+            if profile_pts
+            else "Job does not match any selected career profile."
+        )
+        rules.append(_rule("profile", bool(profile_pts), 20, profile_pts, detail))
+        explanation.append(detail)
+    else:
+        matched_profile = ""
+
+    graph = resume.get("candidate_graph") or {}
+    skills = [s.lower() for s in (resume.get("skills") or graph.get("skills") or [])]
     desc_tokens = _tokens(job.get("description") or "") | _tokens(job.get("title") or "")
     overlap = [s for s in skills if s in desc_tokens or any(part in desc_tokens for part in s.split())]
     missing = [s for s in skills if s not in overlap]
@@ -81,16 +99,42 @@ def score_job_detailed(
 
     remote_only = bool(prefs.get("remote_only"))
     job_remote = bool(job.get("remote")) or "remote" in (job.get("location") or "").lower()
+    job_hybrid = "hybrid" in (job.get("location") or "").lower() or "hybrid" in (job.get("description") or "").lower()
     locations = [loc.lower() for loc in (prefs.get("locations") or [])]
     job_loc = (job.get("location") or "").lower()
-    if remote_only:
+    settings = [item.lower() for item in (prefs.get("work_settings") or []) if item]
+    if not settings and remote_only:
+        settings = ["remote"]
+    from app.services.geocode import miles_between, normalize_location
+
+    job_place = normalize_location(job.get("location") or "")
+    near = False
+    if prefs.get("location_lat") is not None and job_place.get("lat") is not None:
+        near = miles_between(float(prefs["location_lat"]), float(prefs["location_lon"]), float(job_place["lat"]), float(job_place["lon"])) <= float(prefs.get("radius_miles") or 25)
+    relocate = bool(prefs.get("willing_to_relocate"))
+    relocate_place = normalize_location(prefs.get("relocate_to") or "")
+    relocate_hit = bool(relocate and relocate_place.get("matched") and relocate_place.get("city") and relocate_place["city"].lower() in job_loc)
+    text_hit = bool(locations and any(loc in job_loc for loc in locations))
+    wants_remote = "remote" in settings
+    wants_hybrid = "hybrid" in settings
+    wants_onsite = "on-site" in settings or "onsite" in settings
+    if settings:
+        loc_pass = (
+            (job_remote and wants_remote)
+            or (job_hybrid and wants_hybrid and (near or text_hit or relocate or not prefs.get("location_label")))
+            or ((not job_remote) and wants_onsite and (near or text_hit or relocate or not locations))
+            or (job_remote and wants_hybrid)
+        )
+        detail = "Work setting and location fit the selected preferences." if loc_pass else "Work setting or location is outside the selected preferences."
+    elif remote_only:
         loc_pass = job_remote
-        contrib = 15 if loc_pass else 0
         detail = "Role is remote, matching remote-only preference." if loc_pass else "Role is not remote while remote-only is set."
     else:
-        loc_pass = job_remote or not locations or any(loc in job_loc for loc in locations)
-        contrib = 15 if loc_pass else 0
+        loc_pass = job_remote or not locations or text_hit or near or relocate_hit
         detail = "Location/remote rules satisfied." if loc_pass else "Location does not match preferred locations."
+    if job_remote and prefs.get("timezone") and prefs["timezone"].split("/")[-1].lower() not in (job.get("description") or "").lower() and "utc" not in (job.get("description") or "").lower():
+        detail += f" Remote time zone preference is {prefs['timezone']}."
+    contrib = 15 if loc_pass else 0
     score += contrib
     rules.append(_rule("location", loc_pass, 15, contrib, detail))
     explanation.append(detail)
@@ -153,5 +197,6 @@ def score_job_detailed(
         "rules": rules,
         "matched_skills": overlap,
         "missing_skills": missing,
+        "matched_profile": matched_profile,
     }
     return score, explanation, breakdown

@@ -37,6 +37,7 @@ def _serialize(app: Application, probability: dict | None = None) -> dict:
         "match_score": app.match_score,
         "match_explanation": app.match_explanation or [],
         "match_breakdown": app.match_breakdown or {},
+        "matched_profile": (app.match_breakdown or {}).get("matched_profile") or "",
         "skip_reason": app.skip_reason,
         "pdf_sha256": app.pdf_sha256,
         "master_version_id": app.master_version_id,
@@ -91,6 +92,7 @@ def _probability_for(db: Session, user: User, app: Application) -> dict:
             "location": job.location,
             "remote": job.remote,
             "source": job.source,
+            "matched_profile": (app.match_breakdown or {}).get("matched_profile") or "",
         },
         history=history,
     )

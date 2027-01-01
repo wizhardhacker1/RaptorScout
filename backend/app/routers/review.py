@@ -6,7 +6,13 @@ from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import Application, Resume, User
 from app.services.pdf import generate_resume_pdf
-from app.services.pipeline import applications_today, approve_application, store_materials, tailor_and_store
+from app.services.pipeline import (
+    applications_today,
+    approve_application,
+    materials_are_stale,
+    store_materials,
+    tailor_and_store,
+)
 from app.services.review import pdf_hash
 from app.services.storage import get_pdf, object_key_for, put_pdf
 from app.services.tailor import merge_resume_sources, resume_to_dict
@@ -40,10 +46,11 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
     if resume:
         merged, source_label = merge_resume_sources(resume, user)
         master = merged
-        if (app.tailored_resume or {}).get("materials_version") != 3:
+        if materials_are_stale(app, resume) or not (app.tailored_resume or {}).get("experience"):
             store_materials(db, user, app, app.job, merged)
             db.commit()
             db.refresh(app)
+    tailored = app.tailored_resume or {}
     return {
         "id": app.id,
         "status": app.status,
@@ -54,7 +61,13 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
         "resume_source": source_label or (app.tailored_resume or {}).get("resume_source") or "",
         "account_name": user.full_name,
         "account_email": user.email,
-        "tailored_resume": app.tailored_resume or {},
+        "tailored_resume": tailored if resume else (app.tailored_resume or {}),
+        "generated_from": {
+            "version_number": (app.tailored_resume or {}).get("master_version_number"),
+            "version_id": (app.tailored_resume or {}).get("master_version_id") or "",
+            "generated_at": (app.tailored_resume or {}).get("generated_at") or "",
+        },
+        "can_regenerate": app.status in {"queued", "action_required", "needs_login"},
         "cover_letter": app.cover_letter,
         "qa_answers": app.qa_answers or [],
         "pdf_sha256": app.pdf_sha256,

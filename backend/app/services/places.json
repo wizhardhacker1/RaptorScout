@@ -1,0 +1,24 @@
+{
+  "places": [
+    {"zip": "78701", "city": "Austin", "state": "TX", "lat": 30.2713, "lon": -97.7426, "tz": "America/Chicago"},
+    {"zip": "78702", "city": "Austin", "state": "TX", "lat": 30.2627, "lon": -97.7150, "tz": "America/Chicago"},
+    {"zip": "75201", "city": "Dallas", "state": "TX", "lat": 32.7876, "lon": -96.7994, "tz": "America/Chicago"},
+    {"zip": "77002", "city": "Houston", "state": "TX", "lat": 29.7589, "lon": -95.3677, "tz": "America/Chicago"},
+    {"zip": "10001", "city": "New York", "state": "NY", "lat": 40.7506, "lon": -73.9972, "tz": "America/New_York"},
+    {"zip": "94105", "city": "San Francisco", "state": "CA", "lat": 37.7898, "lon": -122.3942, "tz": "America/Los_Angeles"},
+    {"zip": "90012", "city": "Los Angeles", "state": "CA", "lat": 34.0614, "lon": -118.2385, "tz": "America/Los_Angeles"},
+    {"zip": "60601", "city": "Chicago", "state": "IL", "lat": 41.8858, "lon": -87.6229, "tz": "America/Chicago"},
+    {"zip": "98101", "city": "Seattle", "state": "WA", "lat": 47.6101, "lon": -122.3344, "tz": "America/Los_Angeles"},
+    {"zip": "02108", "city": "Boston", "state": "MA", "lat": 42.3576, "lon": -71.0686, "tz": "America/New_York"},
+    {"zip": "80202", "city": "Denver", "state": "CO", "lat": 39.7490, "lon": -104.9950, "tz": "America/Denver"},
+    {"zip": "33101", "city": "Miami", "state": "FL", "lat": 25.7743, "lon": -80.1937, "tz": "America/New_York"},
+    {"zip": "30303", "city": "Atlanta", "state": "GA", "lat": 33.7525, "lon": -84.3915, "tz": "America/New_York"},
+    {"zip": "19103", "city": "Philadelphia", "state": "PA", "lat": 39.9523, "lon": -75.1739, "tz": "America/New_York"},
+    {"zip": "85004", "city": "Phoenix", "state": "AZ", "lat": 33.4515, "lon": -112.0690, "tz": "America/Phoenix"},
+    {"zip": "37203", "city": "Nashville", "state": "TN", "lat": 36.1510, "lon": -86.7890, "tz": "America/Chicago"},
+    {"zip": "28202", "city": "Charlotte", "state": "NC", "lat": 35.2271, "lon": -80.8431, "tz": "America/New_York"},
+    {"zip": "97201", "city": "Portland", "state": "OR", "lat": 45.5152, "lon": -122.6784, "tz": "America/Los_Angeles"},
+    {"zip": "20001", "city": "Washington", "state": "DC", "lat": 38.9101, "lon": -77.0177, "tz": "America/New_York"},
+    {"zip": "55401", "city": "Minneapolis", "state": "MN", "lat": 44.9833, "lon": -93.2700, "tz": "America/Chicago"}
+  ]
+}

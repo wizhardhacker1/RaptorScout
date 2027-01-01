@@ -21,6 +21,14 @@ type Prefs = {
   review_mode: string;
   auto_submit_threshold: number;
   review_floor: number;
+  career_profiles?: string[];
+  location_label?: string;
+  location_query?: string;
+  work_settings?: string[];
+  willing_to_relocate?: boolean;
+  relocate_to?: string;
+  timezone?: string;
+  radius_miles?: number;
 };
 
 export default function PreferencesPage() {
@@ -106,6 +114,58 @@ export default function PreferencesPage() {
         <label className="text-sm text-mute">
           Ashby boards
           <input className="mt-1 w-full px-3 py-2" value={prefs.ashby_boards.join(", ")} onChange={(e) => setPrefs({ ...prefs, ashby_boards: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+        </label>
+        <div className="col-span-2 text-sm text-mute space-y-2">
+          <p>Career profiles</p>
+          <div className="flex flex-wrap gap-2">
+            {["Software", "Healthcare", "Operations", "Education", "Trades"].map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`rounded-full border px-3 py-1 ${(prefs.career_profiles || []).includes(item) ? "bg-ink text-bg" : ""}`}
+                onClick={() => {
+                  const current = prefs.career_profiles || [];
+                  setPrefs({ ...prefs, career_profiles: current.includes(item) ? current.filter((value) => value !== item) : [...current, item] });
+                }}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="col-span-2 text-sm text-mute">
+          Location
+          <input className="mt-1 w-full px-3 py-2" placeholder="ZIP, city, or address" value={prefs.location_query ?? prefs.location_label ?? ""} onChange={(e) => setPrefs({ ...prefs, location_query: e.target.value })} />
+          <span className="mt-1 block text-xs">ZIP, city, or address; used only to find jobs near you. Street address is not stored.</span>
+        </label>
+        <div className="col-span-2 flex flex-wrap gap-2">
+          {["remote", "hybrid", "on-site"].map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`rounded-full border px-3 py-1 text-sm ${(prefs.work_settings || []).includes(item) ? "bg-ink text-bg" : ""}`}
+              onClick={() => {
+                const current = prefs.work_settings || [];
+                setPrefs({ ...prefs, work_settings: current.includes(item) ? current.filter((value) => value !== item) : [...current, item] });
+              }}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+        <label className="text-sm text-mute">
+          Commute radius: {prefs.radius_miles ?? 25} miles
+          <input className="mt-1 w-full" type="range" min={0} max={100} value={prefs.radius_miles ?? 25} onChange={(e) => setPrefs({ ...prefs, radius_miles: Number(e.target.value) })} />
+        </label>
+        <label className="text-sm text-mute flex items-center gap-2">
+          <input type="checkbox" checked={Boolean(prefs.willing_to_relocate)} onChange={(e) => setPrefs({ ...prefs, willing_to_relocate: e.target.checked })} /> Willing to relocate
+        </label>
+        {prefs.willing_to_relocate && (
+          <input className="px-3 py-2" placeholder="Relocate to city, state, or ZIP" value={prefs.relocate_to || ""} onChange={(e) => setPrefs({ ...prefs, relocate_to: e.target.value })} />
+        )}
+        <label className="text-sm text-mute">
+          Time zone for remote roles
+          <input className="mt-1 w-full px-3 py-2" value={prefs.timezone || ""} onChange={(e) => setPrefs({ ...prefs, timezone: e.target.value })} />
         </label>
         <label className="text-sm text-mute flex items-center gap-2">
           <input type="checkbox" checked={prefs.remote_only} onChange={(e) => setPrefs({ ...prefs, remote_only: e.target.checked })} /> Remote only

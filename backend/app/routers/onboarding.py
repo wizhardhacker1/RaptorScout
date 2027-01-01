@@ -122,7 +122,7 @@ async def upload_resume(
         "location": profile.get("location") or "",
         "excerpt": text[:400],
         "provider": getattr(provider, "name", "none"),
-        "ai_note": parse_note or summary_note,
+        "ai_note": " ".join(note for note in (parse_note, summary_note) if note)[:300],
     }
     state = dict(user.interview_state or {})
     state["uploaded_resume_excerpt"] = text[:2000]
@@ -145,6 +145,20 @@ async def upload_resume(
             needs_choice = True
         else:
             apply_uploaded_profile(resume, resume.uploaded_profile, "replace")
+            from app.services.versions import create_version
+            from app.services.pipeline import refresh_unsubmitted_materials
+            from app.services.skill_suggest import suggest_skills
+
+            create_version(db, user, resume, "Filled builder from uploaded resume")
+            resume.suggested_skills = suggest_skills(text, profile, provider)
+            from app.services.candidate_graph import refresh_candidate
+
+            refresh_candidate(db, user, provider, reparse=False)
+            refresh_unsubmitted_materials(db, user)
+    if needs_choice:
+        from app.services.skill_suggest import suggest_skills
+
+        resume.suggested_skills = suggest_skills(text, profile, provider)
     db.commit()
     return {
         "parsed": True,
@@ -195,12 +209,18 @@ def save_onboarding_profile(
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
+    selected = [item for item in (payload.fields or []) if item] or ([payload.field] if payload.field else [])
+    if not selected:
+        raise HTTPException(status_code=400, detail="Choose at least one career profile")
+    from app.services.geocode import normalize_location
+
+    home = normalize_location(payload.location)
     answers = {
         "life_stage": payload.experience_level,
-        "location": payload.location or "remote",
+        "location": home["label"] or payload.location or "remote",
         "work_authorization": "yes",
-        "roles": payload.notes or f"{payload.field} ({payload.experience_level})",
-        "skills": payload.field,
+        "roles": payload.notes or f"{', '.join(selected)} ({payload.experience_level})",
+        "skills": ", ".join(selected),
         "coursework": payload.education,
         "work_type": payload.work_type,
         "salary_band": payload.salary_band,
@@ -209,14 +229,27 @@ def save_onboarding_profile(
     if payload.experience_level == "high_school":
         answers["under_18"] = "yes" if payload.under_18 else "no"
         user.under_18 = payload.under_18
-    state = {"answers": answers, "profile": payload.model_dump()}
+    state = {"answers": answers, "profile": {**payload.model_dump(), "fields": selected}}
     user.interview_state = state
     prefs = user.preferences
     if prefs:
         prefs.radius_miles = payload.radius_miles
         prefs.job_types = [payload.work_type]
-        if payload.location:
-            prefs.locations = [payload.location]
+        prefs.career_profiles = selected
+        prefs.work_settings = payload.work_settings or (["remote"] if not payload.location else ["remote", "hybrid", "on-site"])
+        prefs.willing_to_relocate = payload.willing_to_relocate
+        prefs.location_label = home["label"]
+        prefs.location_city = home["city"]
+        prefs.location_state = home["state"]
+        prefs.location_zip = home["zip"]
+        prefs.location_lat = home["lat"]
+        prefs.location_lon = home["lon"]
+        prefs.timezone = payload.timezone or home["timezone"]
+        relocated = normalize_location(payload.relocate_to)
+        prefs.relocate_to = relocated["label"] if payload.willing_to_relocate else ""
+        if home["label"]:
+            prefs.locations = [home["label"]]
+            prefs.remote_only = prefs.work_settings == ["remote"]
     built = build_resume_from_answers(answers, user.full_name, user.email, provider_for_user(db, user.id))
     resume = db.query(Resume).filter(Resume.user_id == user.id).one()
     resume.headline = built["headline"]
@@ -228,6 +261,24 @@ def save_onboarding_profile(
     create_version(db, user, resume, "Built from onboarding choices")
     db.commit()
     return {"complete": True, "resume": built}
+
+
+@router.get("/onboarding/profile-suggestions")
+def profile_suggestions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.llm.provider import provider_for_user
+    from app.services.career_profiles import suggest_profiles
+    from app.services.tailor import resume_to_dict
+
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    data = resume_to_dict(resume, user) if resume else {}
+    if resume and resume.uploaded_profile:
+        uploaded = resume.uploaded_profile
+        for key in ("headline", "skills", "experience", "education", "certifications"):
+            if not data.get(key) and uploaded.get(key):
+                data[key] = uploaded[key]
+        if uploaded.get("summary") and not data.get("summary_html"):
+            data["summary"] = uploaded["summary"]
+    return suggest_profiles(data, provider_for_user(db, user.id), data.get("behavioral_profile"))
 
 
 @router.get("/onboarding/suggestions")

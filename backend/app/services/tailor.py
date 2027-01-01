@@ -27,6 +27,8 @@ def resume_to_dict(resume, user) -> dict[str, Any]:
         "behavioral_profile": getattr(resume, "behavioral_profile", None) or {},
         "ai_note": getattr(resume, "ai_note", "") or "",
         "master_version_id": getattr(resume, "current_version_id", "") or "",
+        "candidate_graph": getattr(resume, "candidate_graph", None) or {},
+        "suggested_skills": getattr(resume, "suggested_skills", None) or [],
     }
 
 
@@ -62,7 +64,7 @@ def merge_resume_sources(resume, user) -> tuple[dict[str, Any], str]:
     merged = dict(builder)
     merged["full_name"] = user.full_name
     merged["email"] = user.email
-    if uploaded and not has_builder:
+    if uploaded:
         if not _filled(merged.get("headline")) and uploaded.get("headline"):
             merged["headline"] = uploaded["headline"]
         if not _filled(merged.get("summary_html")) and uploaded.get("summary"):
@@ -79,6 +81,8 @@ def merge_resume_sources(resume, user) -> tuple[dict[str, Any], str]:
             merged["certifications"] = uploaded["certifications"]
         if not _filled(merged.get("phone")) and uploaded.get("phone"):
             merged["phone"] = uploaded["phone"]
+        if not _filled(merged.get("location")) and uploaded.get("location"):
+            merged["location"] = uploaded["location"]
     if has_upload and has_builder:
         label = "Uploaded resume with resume-builder edits. Builder edits were kept."
     elif has_upload:
@@ -166,21 +170,50 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
                 system="Return compact JSON only. Do not add employers, dates, degrees, or skills.",
             )
             parsed = json.loads(raw)
-            candidate = sanitize_text(str(parsed.get("summary") or ""), 500)
-            known = f"{base_summary} {' '.join(skills)} {resume.get('headline') or ''} {job.get('title') or ''} {job.get('company') or ''}".lower()
-            extra = [word for word in re_words(candidate) if len(word) > 3 and word not in known and word not in job_text]
-            if candidate and not extra:
-                summary = f"{target} {candidate}"
+            candidate = sanitize_text(str(parsed.get("summary") or ""), 1200)
+            from app.services.ai_resume import trim_unsupported
+
+            facts = " ".join(
+                [
+                    base_summary,
+                    " ".join(skills),
+                    resume.get("headline") or "",
+                    resume.get("full_name") or "",
+                    " ".join(resume.get("certifications") or []),
+                    " ".join(
+                        f"{item.get('title', '')} {item.get('company', '')} {item.get('dates', '')} {' '.join(item.get('bullets') or [])}"
+                        for item in (resume.get("experience") or [])
+                    ),
+                ]
+            )
+            kept, removed = trim_unsupported(candidate, facts)
+            if kept:
+                summary = f"{target} {kept}"
+                if removed:
+                    noun = "claim" if removed == 1 else "claims"
+                    tailored_note = f"AI summary trimmed: removed {removed} unsupported {noun}."
+            elif candidate:
+                tailored_note = "AI summary used resume facts after unsupported claims remained."
         except Exception as exc:  # noqa: BLE001
             candidate = ""
-            tailored_note = f"AI not configured / AI error: {str(exc)[:160]}, used basic parsing"
+            tailored_note = f"AI error: {str(exc)[:160]}. Used the resume summary."
 
     tailored = dict(resume)
     tailored["summary_html"] = sanitize_html(f"<p>{sanitize_text(summary, 1200)}</p>")
-    tailored["skills"] = skills_sorted
-    tailored["experience"] = experience_sorted
+    tailored["skills"] = skills_sorted or list(resume.get("skills") or [])
+    tailored["experience"] = experience_sorted or list(resume.get("experience") or [])
+    tailored["education"] = list(resume.get("education") or [])
+    tailored["certifications"] = list(resume.get("certifications") or [])
+    tailored["projects"] = list(resume.get("projects") or [])
+    tailored["metrics"] = list(resume.get("metrics") or [])
+    tailored["phone"] = resume.get("phone") or ""
+    tailored["location"] = resume.get("location") or ""
+    tailored["website"] = resume.get("website") or ""
+    tailored["email"] = resume.get("email") or ""
+    tailored["full_name"] = resume.get("full_name") or ""
+    tailored["headline"] = resume.get("headline") or ""
     tailored["target_job"] = {"title": job.get("title"), "company": job.get("company")}
-    tailored["materials_version"] = 3
+    tailored["materials_version"] = 4
     company = job.get("company") or "your team"
     title = job.get("title") or "the open role"
     letter_bits = [f"I am applying for {title} at {company}."]

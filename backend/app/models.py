@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -116,6 +117,9 @@ class Resume(Base):
     metrics: Mapped[list] = mapped_column(JSON, default=list)
     certifications: Mapped[list] = mapped_column(JSON, default=list)
     projects: Mapped[list] = mapped_column(JSON, default=list)
+    suggested_skills: Mapped[list] = mapped_column(JSON, default=list)
+    candidate_graph: Mapped[dict] = mapped_column(JSON, default=dict)
+    parser_version: Mapped[int] = mapped_column(Integer, default=0)
     ai_note: Mapped[str] = mapped_column(String(300), default="")
     behavioral_qa: Mapped[list] = mapped_column(JSON, default=list)
     behavioral_profile: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -150,6 +154,17 @@ class JobPreference(Base):
     pay_period: Mapped[str] = mapped_column(String(20), default="salary")
     schedule: Mapped[str] = mapped_column(String(80), default="")
     job_types: Mapped[list] = mapped_column(JSON, default=list)
+    career_profiles: Mapped[list] = mapped_column(JSON, default=list)
+    location_label: Mapped[str] = mapped_column(String(200), default="")
+    location_city: Mapped[str] = mapped_column(String(120), default="")
+    location_state: Mapped[str] = mapped_column(String(40), default="")
+    location_zip: Mapped[str] = mapped_column(String(20), default="")
+    location_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    location_lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    work_settings: Mapped[list] = mapped_column(JSON, default=list)
+    willing_to_relocate: Mapped[bool] = mapped_column(Boolean, default=False)
+    relocate_to: Mapped[str] = mapped_column(String(200), default="")
+    timezone: Mapped[str] = mapped_column(String(80), default="")
     radius_miles: Mapped[int] = mapped_column(Integer, default=25)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

@@ -72,7 +72,7 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
             "<section class='role'>"
             "<table class='role-head'><tr>"
             f"<td><h3>{escape(sanitize_text(item.get('title') or '', 200))}</h3>"
-            f"<p class='meta'>{escape(sanitize_text(item.get('company') or '', 200))}</p></td>"
+            f"<p class='meta'>{escape(sanitize_text(' · '.join(part for part in [item.get('company') or '', item.get('location') or ''] if part), 240))}</p></td>"
             f"<td class='dates'>{escape(sanitize_text(item.get('dates') or '', 80))}</td>"
             "</tr></table>"
             f"<ul>{_li(bullets)}</ul>"
