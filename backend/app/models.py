@@ -73,6 +73,20 @@ class User(Base):
     )
 
 
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    refresh_hash: Mapped[str] = mapped_column(String(64), index=True)
+    previous_refresh_hash: Mapped[str] = mapped_column(String(64), default="")
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    absolute_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class RecoveryCode(Base):
     __tablename__ = "recovery_codes"
 
@@ -101,7 +115,10 @@ class Resume(Base):
     skills: Mapped[list] = mapped_column(JSON, default=list)
     metrics: Mapped[list] = mapped_column(JSON, default=list)
     certifications: Mapped[list] = mapped_column(JSON, default=list)
+    projects: Mapped[list] = mapped_column(JSON, default=list)
+    ai_note: Mapped[str] = mapped_column(String(300), default="")
     behavioral_qa: Mapped[list] = mapped_column(JSON, default=list)
+    behavioral_profile: Mapped[dict] = mapped_column(JSON, default=dict)
     pending_upload: Mapped[dict] = mapped_column(JSON, default=dict)
     uploaded_text: Mapped[str] = mapped_column(Text, default="")
     uploaded_profile: Mapped[dict] = mapped_column(JSON, default=dict)

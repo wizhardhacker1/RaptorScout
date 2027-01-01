@@ -10,7 +10,7 @@ from app.sanitize import sanitize_html, sanitize_text
 
 
 def _li(items: list[str]) -> str:
-    return "".join(f"<li>{escape(sanitize_text(i, 500))}</li>" for i in items if i)
+    return "".join(f"<li>{escape(sanitize_text(i, 2000))}</li>" for i in items if i)
 
 
 def render_cover_letter_html(resume: dict[str, Any], job: dict[str, Any] | None, letter: str) -> str:
@@ -120,7 +120,7 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
   .dates {{ text-align: right; white-space: nowrap; color: #333; width: 28%; vertical-align: top; }}
   .chip {{ display: inline-block; border: 1px solid #111; border-radius: 999px; padding: 1px 8px; margin: 0 6px 6px 0; font-size: 9.5pt; }}
   html, body {{ height: auto; overflow: visible; }}
-  .role, section {{ break-inside: avoid; }}
+  .role, section {{ break-inside: auto; }}
   .letter {{ page-break-before: always; }}
   .letter p {{ margin: 0 0 10px; }}
   .letter .band {{ margin: 0 0 12px; }}
@@ -142,6 +142,12 @@ def render_resume_html(resume: dict[str, Any], job: dict[str, Any] | None = None
   <p>{chips or 'None listed.'}</p>
   <h2>Experience</h2>
   {''.join(exp_html) or '<p>None listed.</p>'}
+  <h2>Projects</h2>
+  {''.join(
+      "<section class='role'><h3>" + escape(sanitize_text(item.get('name') or '', 200)) + "</h3><ul>"
+      + _li(item.get('bullets') or []) + "</ul></section>"
+      for item in (resume.get('projects') or [])
+  ) or '<p>None listed.</p>'}
   <h2>Education</h2>
   {''.join(edu_html) or '<p>None listed.</p>'}
   <h2>Certifications</h2>

@@ -36,5 +36,6 @@ def test_system_requires_admin_mfa(client, monkeypatch):
     assert "docker.sock" not in body["update_command"]
     ai = client.get("/api/admin/ai-status")
     assert ai.status_code == 200, ai.text
-    assert ai.json()["banner"] == "AI not configured"
+    assert ai.json()["banner"].startswith("Mock AI")
+    assert ai.json()["mode"] == "mock"
     get_settings.cache_clear()

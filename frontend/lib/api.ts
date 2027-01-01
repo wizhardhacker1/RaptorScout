@@ -52,7 +52,15 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!["GET", "HEAD"].includes(method)) {
     headers.set("X-CSRF-Token", await ensureCsrf());
   }
-  const res = await fetch(path, { ...init, headers, credentials: "include" });
+  let res = await fetch(path, { ...init, headers, credentials: "include" });
+  if (res.status === 401 && path !== "/api/auth/refresh" && path !== "/api/auth/login") {
+    const refreshed = await fetch("/api/auth/refresh", {
+      method: "POST",
+      credentials: "include",
+      headers: { "X-CSRF-Token": await ensureCsrf() },
+    });
+    if (refreshed.ok) res = await fetch(path, { ...init, headers, credentials: "include" });
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {

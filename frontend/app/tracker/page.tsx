@@ -15,7 +15,7 @@ type AppRow = {
   interview_prep: { questions?: string[] };
   interview_probability?: { score: number; band: string; label: string; reasons?: string[] };
   applied_by_agent?: string;
-  job: { title: string; company: string; source: string; location: string; apply_label?: string };
+  job: { title: string; company: string; source: string; location: string; apply_label?: string; source_label?: string; listing_url?: string };
 };
 
 const COLUMNS = [
@@ -111,6 +111,11 @@ export default function TrackerPage() {
       >
         <div className="text-sm text-mute">{app.job.company}</div>
         <h2 className="text-lg mt-1">{app.job.title}</h2>
+        {app.job.source_label && (
+          <p className="text-sm mt-1">
+            {app.job.listing_url ? <a className="underline" href={app.job.listing_url}>{app.job.source_label}</a> : app.job.source_label}
+          </p>
+        )}
         {app.job.apply_label && <p className="text-sm mt-2">{app.job.apply_label}</p>}
         {app.status === "needs_login" && <p className="text-sm mt-2">Needs login (extension coming)</p>}
         {app.applied_by_agent && <p className="text-sm mt-2">Applied by: {app.applied_by_agent}</p>}

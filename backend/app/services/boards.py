@@ -26,6 +26,9 @@ BOARD_SOURCES = (
     "careerjet",
     "usajobs",
     "muse",
+    "remotive",
+    "remoteok",
+    "weworkremotely",
     "fixture",
 )
 FAIL_PAUSE_AFTER = 3
@@ -39,6 +42,9 @@ HEALTH_URLS = {
     "usajobs": "https://data.usajobs.gov/api/search",
     "muse": "https://www.themuse.com/api/public/jobs",
     "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/smartrecruiters/postings",
+    "remotive": "https://remotive.com/api/remote-jobs",
+    "remoteok": "https://remoteok.com/api",
+    "weworkremotely": "https://weworkremotely.com/remote-jobs.rss",
 }
 
 

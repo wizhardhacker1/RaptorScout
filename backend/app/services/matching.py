@@ -130,6 +130,9 @@ def score_job_detailed(
     explanation.append(detail)
 
     answers = [item for item in (resume.get("behavioral_qa") or []) if (item.get("a") or "").strip()]
+    strengths = ((resume.get("behavioral_profile") or {}).get("strengths") or [])
+    if strengths and not answers:
+        answers = [{"a": " ".join(strengths)}]
     if answers:
         answer_tokens = _tokens(" ".join(item.get("a") or "" for item in answers))
         behavior_hit = bool(answer_tokens & desc_tokens)

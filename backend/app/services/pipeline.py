@@ -251,7 +251,9 @@ def job_payload(job: Job) -> dict:
 def store_materials(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> bool:
     """Write tailored materials and the PDF. Does not change application status."""
     job_data = job_payload(job)
-    tailored = tailor_resume(resume_data, job_data)
+    from app.llm.provider import provider_for_user
+
+    tailored = tailor_resume(resume_data, job_data, provider_for_user(db, user.id))
     pdf = generate_resume_pdf(tailored, job_data)
     key = object_key_for(user.id, app.id)
     try:

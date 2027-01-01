@@ -47,7 +47,11 @@ def interview_probability(
     estimate += exp_pts
     reasons.append(f"{len(experience)} experience entries add {exp_pts}.")
 
+    profile = resume.get("behavioral_profile") or {}
+    strengths = profile.get("strengths") or []
     answers = [item for item in (resume.get("behavioral_qa") or []) if (item.get("a") or "").strip()]
+    if strengths:
+        answers = answers or [{"a": " ".join(strengths)}]
     behavior_pts = 0
     if answers:
         answer_text = " ".join((item.get("a") or "") for item in answers).lower()

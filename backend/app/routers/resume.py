@@ -27,7 +27,10 @@ def _serialize(resume: Resume) -> dict:
         "skills": resume.skills or [],
         "metrics": resume.metrics or [],
         "certifications": resume.certifications or [],
+        "projects": resume.projects or [],
+        "ai_note": resume.ai_note or "",
         "behavioral_qa": resume.behavioral_qa or [],
+        "behavioral_profile": resume.behavioral_profile or {},
         "pending_upload": bool(resume.pending_upload),
         "current_version_id": resume.current_version_id,
     }
@@ -45,7 +48,10 @@ def _apply(resume: Resume, payload: ResumeIn) -> None:
     resume.skills = [sanitize_text(s, 80) for s in payload.skills]
     resume.metrics = [sanitize_text(m, 300) for m in payload.metrics]
     resume.certifications = [sanitize_text(item, 160) for item in payload.certifications]
+    resume.projects = payload.projects
     resume.behavioral_qa = payload.behavioral_qa
+    if payload.behavioral_profile:
+        resume.behavioral_profile = payload.behavioral_profile
 
 
 @router.get("")
@@ -184,6 +190,12 @@ def apply_uploaded_profile(resume: Resume, profile: dict, mode: str) -> None:
         resume.skills = profile.get("skills") or resume.skills
     if mode == "replace" or not resume.certifications:
         resume.certifications = profile.get("certifications") or resume.certifications
+    if mode == "replace" or not resume.projects:
+        resume.projects = profile.get("projects") or resume.projects
+    if profile.get("location") and (mode == "replace" or not resume.location):
+        resume.location = sanitize_text(str(profile.get("location")), 200)
+    if profile.get("website") and (mode == "replace" or not resume.website):
+        resume.website = sanitize_text(str(profile.get("website")), 300)
     if (mode == "replace" or not resume.phone) and profile.get("phone"):
         resume.phone = sanitize_text(str(profile.get("phone")), 40)
     if mode == "merge":
@@ -266,10 +278,31 @@ def apply_improvement(
 
 @router.get("/behavioral-bank")
 def behavioral_bank(user: User = Depends(get_current_user)):
-    from app.services.behavioral import bank_for
+    from app.services.behavioral import assessment, bank_for
 
     answers = ((user.interview_state or {}).get("profile") or {})
-    return {"questions": bank_for(str(answers.get("experience_level") or ""))}
+    payload = assessment()
+    payload["questions"] = bank_for(str(answers.get("experience_level") or ""))
+    return payload
+
+
+@router.post("/behavioral-assessment")
+def save_assessment(
+    payload: dict,
+    user: User = Depends(require_mfa),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    from app.services.behavioral import score_assessment
+
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one()
+    scored = score_assessment(payload.get("answers") or {})
+    follow = sanitize_text(str(payload.get("follow_up") or ""), 500)
+    if follow:
+        scored["follow_up"] = follow
+    resume.behavioral_profile = scored
+    db.commit()
+    return scored
 
 
 @router.get("/pdf")

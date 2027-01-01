@@ -67,10 +67,14 @@ def _issue_csrf(response: Response) -> str:
     return token
 
 
-def _issue_session(response: Response, user: User) -> None:
+def _issue_session(response: Response, user: User, db: Session) -> None:
+    from app.services.sessions import start_session
+
     settings = get_settings()
-    token = create_token({"sub": user.id, "typ": "session"}, settings.access_token_minutes)
+    _row, token, refresh = start_session(db, user)
+    db.commit()
     _set_cookie(response, settings.session_cookie_name, token, httponly=True, max_age=settings.access_token_minutes * 60)
+    _set_cookie(response, settings.refresh_cookie_name, refresh, httponly=True, max_age=settings.session_absolute_hours * 3600)
     _issue_csrf(response)
 
 
@@ -112,7 +116,7 @@ def register(payload: RegisterIn, request: Request, response: Response, db: Sess
     audit(db, "register", user.email, user.id, client_ip(request))
     db.commit()
     db.refresh(user)
-    _issue_session(response, user)
+    _issue_session(response, user, db)
     return {"user": _user_payload(user), "next": "/mfa/setup"}
 
 
@@ -142,14 +146,14 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     audit(db, "login_password_ok", user.email, user.id, client_ip(request))
     db.commit()
     if user.must_change_password:
-        _issue_session(response, user)
+        _issue_session(response, user, db)
         return {"mfa_required": False, "user": _user_payload(user), "next": "/change-password"}
     if user.mfa_enabled:
         pending = create_token({"sub": user.id, "typ": "mfa_pending"}, settings.mfa_pending_minutes)
         _set_cookie(response, "rs_mfa", pending, httponly=True, max_age=settings.mfa_pending_minutes * 60)
         _issue_csrf(response)
         return {"mfa_required": True, "next": "/mfa/verify"}
-    _issue_session(response, user)
+    _issue_session(response, user, db)
     return {"mfa_required": False, "user": _user_payload(user), "next": "/mfa/setup"}
 
 
@@ -173,11 +177,68 @@ def change_password(
 
 
 @router.post("/logout")
-def logout(response: Response, _: None = Depends(require_csrf)):
+def logout(request: Request, response: Response, db: Session = Depends(get_db), _: None = Depends(require_csrf)):
+    from app.models import AuthSession
+    from app.services.sessions import hash_refresh, utcnow
+
     settings = get_settings()
-    for name in (settings.session_cookie_name, settings.csrf_cookie_name, "rs_mfa"):
+    refresh = request.cookies.get(settings.refresh_cookie_name)
+    if refresh:
+        row = db.query(AuthSession).filter(AuthSession.refresh_hash == hash_refresh(refresh)).one_or_none()
+        if row:
+            row.revoked_at = utcnow()
+            db.commit()
+    for name in (settings.session_cookie_name, settings.refresh_cookie_name, settings.csrf_cookie_name, "rs_mfa"):
         response.delete_cookie(name, path="/")
     return {"ok": True}
+
+
+@router.post("/refresh")
+def refresh_session(request: Request, response: Response, db: Session = Depends(get_db), _: None = Depends(require_csrf)):
+    from app.services.sessions import rotate_refresh
+
+    settings = get_settings()
+    presented = request.cookies.get(settings.refresh_cookie_name) or ""
+    rotated = rotate_refresh(db, presented) if presented else None
+    if not rotated:
+        raise HTTPException(status_code=401, detail="Session expired")
+    _row, access, new_refresh = rotated
+    _set_cookie(response, settings.session_cookie_name, access, httponly=True, max_age=settings.access_token_minutes * 60)
+    if new_refresh:
+        _set_cookie(response, settings.refresh_cookie_name, new_refresh, httponly=True, max_age=settings.session_absolute_hours * 3600)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/session")
+def session_status(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from app.models import AuthSession
+    from app.security import decode_token
+
+    settings = get_settings()
+    token = request.cookies.get(settings.session_cookie_name) or ""
+    sid = ""
+    try:
+        sid = str(decode_token(token).get("sid") or "")
+    except Exception:
+        sid = ""
+    row = db.get(AuthSession, sid) if sid else None
+    if not row:
+        refresh = request.cookies.get(settings.refresh_cookie_name) or ""
+        from app.services.sessions import hash_refresh
+
+        row = db.query(AuthSession).filter(AuthSession.refresh_hash == hash_refresh(refresh)).one_or_none() if refresh else None
+    idle_expires = None
+    absolute = None
+    if row:
+        idle_expires = (row.last_seen_at + timedelta(minutes=settings.session_idle_minutes)).isoformat()
+        absolute = row.absolute_expires_at.isoformat() if row.absolute_expires_at else None
+    return {
+        "idle_expires_at": idle_expires,
+        "absolute_expires_at": absolute,
+        "idle_minutes": settings.session_idle_minutes,
+        "warn_seconds": 120,
+    }
 
 
 @router.get("/me")
@@ -237,7 +298,7 @@ def mfa_verify(
     if not verify_totp(secret, payload.code):
         raise HTTPException(status_code=401, detail="Invalid authenticator code")
     response.delete_cookie("rs_mfa", path="/")
-    _issue_session(response, user)
+    _issue_session(response, user, db)
     audit(db, "mfa_verified", user.email, user.id)
     db.commit()
     nxt = "/onboarding" if not user.onboarding_complete else "/tracker"
@@ -262,7 +323,7 @@ def mfa_recovery(
         raise HTTPException(status_code=401, detail="Invalid recovery code")
     matched.used_at = datetime.now(timezone.utc)
     response.delete_cookie("rs_mfa", path="/")
-    _issue_session(response, user)
+    _issue_session(response, user, db)
     audit(db, "mfa_recovery", user.email, user.id)
     db.commit()
     return {"user": _user_payload(user), "next": "/tracker"}

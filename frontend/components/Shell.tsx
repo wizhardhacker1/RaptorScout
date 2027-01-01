@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Logo } from "./Logo";
 import { api, currentUser, type User } from "@/lib/api";
 
@@ -35,6 +35,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [aiBanner, setAiBanner] = useState("");
+  const [sessionWarn, setSessionWarn] = useState(false);
 
   useEffect(() => {
     currentUser().then((u) => {
@@ -58,6 +59,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }
     });
   }, [router, pathname]);
+
+  const lastTouch = useRef(0);
+
+  useEffect(() => {
+    if (!user) return;
+    let idleAt = Date.now() + 30 * 60 * 1000;
+    const mark = () => {
+      idleAt = Date.now() + 30 * 60 * 1000;
+      setSessionWarn(false);
+      if (Date.now() - lastTouch.current > 60_000) {
+        lastTouch.current = Date.now();
+        api("/api/auth/session").catch(() => undefined);
+      }
+    };
+    const events = ["click", "keydown", "mousemove", "scroll"];
+    events.forEach((name) => window.addEventListener(name, mark));
+    const timer = window.setInterval(() => {
+      const left = idleAt - Date.now();
+      if (left <= 0) router.replace("/login");
+      else if (left <= 120000) setSessionWarn(true);
+    }, 5000);
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, mark));
+      window.clearInterval(timer);
+    };
+  }, [user, router]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
@@ -100,6 +127,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
       <main className="flex-1 min-w-0 w-full px-4 py-8 md:px-8 lg:px-14 lg:py-12 max-w-6xl">
         {aiBanner && <p className="mb-6 rounded-2xl border border-raised px-4 py-3 text-sm">{aiBanner}</p>}
+        {sessionWarn && (
+          <p className="mb-6 rounded-2xl border border-raised px-4 py-3 text-sm">
+            Session expiring, stay signed in?
+            <button
+              className="ml-3 underline"
+              onClick={async () => {
+                await api("/api/auth/refresh", { method: "POST" });
+                setSessionWarn(false);
+              }}
+            >
+              Stay signed in
+            </button>
+          </p>
+        )}
         {children}
       </main>
     </div>

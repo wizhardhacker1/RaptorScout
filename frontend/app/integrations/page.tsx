@@ -106,6 +106,7 @@ export default function IntegrationsPage() {
   const [aiProvider, setAiProvider] = useState("xai");
   const [message, setMessage] = useState("");
   const [aiNote, setAiNote] = useState("");
+  const [aiEngine, setAiEngine] = useState("");
   const guide = useMemo(() => GUIDES.find((item) => item.id === open) || GUIDES[0], [open]);
   const saved = rows.find((row) => row.provider === guide.id);
 
@@ -116,6 +117,7 @@ export default function IntegrationsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     load().catch((err) => setMessage(err instanceof Error ? err.message : "Failed"));
+    api<{ label: string }>("/api/integrations/ai-status").then((status) => setAiEngine(status.label)).catch(() => setAiEngine("AI status unavailable"));
   }, []);
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -225,7 +227,7 @@ export default function IntegrationsPage() {
             <h2 className="text-2xl">AI</h2>
             <p className="mt-2 text-sm text-mute">AI drafts resume summaries, explains job matches, tailors application materials, and suggests answers. The key is encrypted and never shown again.</p>
           </div>
-          <p className="text-sm">{aiStatus}</p>
+          <p className="text-sm">{aiEngine || aiStatus}</p>
         </div>
         {aiNote && <p className="text-sm">{aiNote}</p>}
         <form onSubmit={saveAi} className="grid gap-3 md:grid-cols-2">

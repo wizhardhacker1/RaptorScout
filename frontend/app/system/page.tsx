@@ -18,6 +18,7 @@ export default function SystemPage() {
   const [activity, setActivity] = useState<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] } | null>(null);
   const [boards, setBoards] = useState<{ source: string; disabled: boolean; max_per_hour: number; max_per_day: number; respect_robots: boolean; respect_terms: boolean; health: { last_error: string; consecutive_failures: number; login_ok: boolean; selector_ok: boolean; last_run_at: string | null } }[]>([]);
   const [error, setError] = useState("");
+  const [aiLabel, setAiLabel] = useState("");
 
   useEffect(() => {
     api<SystemStatus>("/api/admin/system")
@@ -26,6 +27,7 @@ export default function SystemPage() {
     api<{ chain_ok: boolean; items: { id: string; action: string; detail: string }[] }>("/api/admin/activity")
       .then(setActivity)
       .catch(() => setActivity(null));
+    api<{ label: string }>("/api/admin/ai-status").then((status) => setAiLabel(status.label)).catch(() => setAiLabel(""));
     api<{ boards: typeof boards }>("/api/admin/boards")
       .then((data) => setBoards(data.boards))
       .catch(() => setBoards([]));
@@ -36,6 +38,7 @@ export default function SystemPage() {
       <p className="text-mute text-sm">SierraX-RaptorScout admin</p>
       <h1 className="font-display text-4xl mt-2 tracking-tight">System</h1>
       {error && <p className="mt-4">{error}</p>}
+      {aiLabel && <p className="mt-4 text-sm">{aiLabel}</p>}
       {data && (
         <div className="mt-8 space-y-4">
           <section className="panel p-6">

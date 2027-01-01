@@ -34,16 +34,16 @@ export async function AuthCard({ title, children }: { title: string; children: R
   return (
     <div className="relative z-10 min-h-screen grid lg:grid-cols-[1.15fr_0.85fr]">
       <section className="px-8 py-12 lg:px-16 lg:py-16 flex flex-col justify-between gap-12">
-        <Logo />
+        <Logo large tagline="Higher ground for your job search." />
         <div className="max-w-xl">
-          <h1 className="font-display text-5xl lg:text-6xl font-medium tracking-tight leading-[1.05]">
+          <h1 className="font-display text-4xl lg:text-5xl font-medium tracking-tight leading-[1.08]">
             Find the role.
             <br />
             Auto-apply the match.
             <br />
             Review only exceptions.
           </h1>
-          <p className="mt-6 text-lg text-mute max-w-md">
+          <p className="mt-5 text-base text-mute max-w-md">
             SierraX-RaptorScout discovers matching jobs, tailors an ATS resume, and auto-applies when the score is at or above your match threshold and quality checks pass. Review is only for borderline or flagged jobs.
           </p>
           <div className="mt-10 grid gap-3">
@@ -84,7 +84,7 @@ export async function AuthCard({ title, children }: { title: string; children: R
       </section>
       <section className="px-8 py-12 lg:px-14 lg:py-16 flex items-center border-t lg:border-t-0 lg:border-l border-raised/60 bg-bg/70">
         <div className="w-full max-w-md">
-          <h2 className="font-display text-3xl font-medium tracking-tight">{title}</h2>
+          <h2 className="font-display text-2xl font-medium tracking-tight">{title}</h2>
           <div className="mt-8">{children}</div>
         </div>
       </section>

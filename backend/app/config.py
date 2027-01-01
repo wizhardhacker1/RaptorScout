@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     cookie_samesite: str = "lax"
     access_token_minutes: int = 30
+    session_idle_minutes: int = 30
+    session_absolute_hours: int = 12
+    refresh_cookie_name: str = "rs_refresh"
     mfa_pending_minutes: int = 5
     login_max_failures: int = 5
     login_lockout_minutes: int = 15

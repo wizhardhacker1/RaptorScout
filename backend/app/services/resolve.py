@@ -26,6 +26,8 @@ AGGREGATORS = {
     "careerjet",
     "muse",
     "remotive",
+    "remoteok",
+    "weworkremotely",
     "usajobs",
     "bookmark",
 }
@@ -42,6 +44,8 @@ REDIRECT_HOSTS = (
     "glassdoor.com",
     "ziprecruiter.com",
     "adzuna.com",
+    "remoteok.com",
+    "weworkremotely.com",
     "greenhouse.io",
     "lever.co",
     "ashbyhq.com",
@@ -67,6 +71,30 @@ def ats_type_for(url: str) -> str:
 
 def form_fields_for(ats_type: str) -> dict[str, str]:
     return dict(FORM_FIELDS.get(ats_type) or {})
+
+
+SOURCE_LABELS = {
+    "remoteok": "Remote OK",
+    "weworkremotely": "We Work Remotely",
+    "adzuna": "Adzuna",
+    "jooble": "Jooble",
+    "careerjet": "Careerjet",
+    "muse": "The Muse",
+    "remotive": "Remotive",
+    "usajobs": "USAJOBS",
+    "greenhouse": "Greenhouse",
+    "lever": "Lever",
+    "ashby": "Ashby",
+    "smartrecruiters": "SmartRecruiters",
+    "fixture": "Fixture",
+    "linkedin": "LinkedIn",
+    "indeed": "Indeed",
+}
+
+
+def source_label(source: str) -> str:
+    name = SOURCE_LABELS.get((source or "").lower()) or (source or "Unknown")
+    return f"via {name}"
 
 
 def apply_label(ats_type: str) -> str:

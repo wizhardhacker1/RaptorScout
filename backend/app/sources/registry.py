@@ -11,6 +11,7 @@ from app.sources.boards import (
 from app.sources.fixture import FixtureSource
 from app.sources.greenhouse import GreenhouseSource
 from app.sources.lever import LeverSource
+from app.sources.remote_boards import RemoteOkSource, WeWorkRemotelySource
 
 
 def all_sources():
@@ -26,4 +27,6 @@ def all_sources():
         JoobleSource(),
         CareerjetSource(),
         SmartRecruitersSource(),
+        RemoteOkSource(),
+        WeWorkRemotelySource(),
     ]

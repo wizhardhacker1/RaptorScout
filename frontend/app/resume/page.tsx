@@ -17,7 +17,10 @@ type Resume = {
   skills: string[];
   metrics: string[];
   certifications: string[];
+  projects: { name: string; bullets: string[] }[];
+  ai_note?: string;
   behavioral_qa: { q: string; a: string }[];
+  behavioral_profile?: { summary?: string; strengths?: string[] };
   pending_upload?: boolean;
 };
 
@@ -33,6 +36,7 @@ const empty: Resume = {
   skills: [],
   metrics: [""],
   certifications: [],
+  projects: [],
   behavioral_qa: [{ q: "", a: "" }],
 };
 
@@ -42,7 +46,9 @@ export default function ResumePage() {
   const [versions, setVersions] = useState<{ id: string; version_number: number; change_note: string; archived: boolean }[]>([]);
   const [diff, setDiff] = useState("");
   const [improve, setImprove] = useState<{ message?: string; critique?: string; proposals?: { section: string; original: string; proposed: string; flag: string }[] } | null>(null);
-  const [bank, setBank] = useState<{ id: string; question: string }[]>([]);
+  const [bank, setBank] = useState<{ likert?: { id: string; text: string }[]; sjt?: { id: string; prompt: string; choices: { id: string; text: string }[] }[]; note?: string }>({});
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [followUp, setFollowUp] = useState("");
 
   async function loadVersions() {
     setVersions(await api("/api/resume/versions"));
@@ -52,7 +58,7 @@ export default function ResumePage() {
     api<Resume>("/api/resume").then(setResume).catch(() => setResume(empty));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     loadVersions().catch(() => setVersions([]));
-    api<{ questions: { id: string; question: string }[] }>("/api/resume/behavioral-bank").then((data) => setBank(data.questions)).catch(() => setBank([]));
+    api<{ likert?: { id: string; text: string }[]; sjt?: { id: string; prompt: string; choices: { id: string; text: string }[] }[]; note?: string }>("/api/resume/behavioral-bank").then(setBank).catch(() => setBank({}));
   }, []);
 
   async function onSubmit(e: FormEvent) {
@@ -93,7 +99,7 @@ export default function ResumePage() {
               if (data.needs_choice) setStatus("This builder already has edits. Choose merge or replace.");
               else {
                 setResume(await api<Resume>("/api/resume"));
-                setStatus("Builder filled from the uploaded resume.");
+                setStatus(data.draft?.ai_note || "Builder filled from the uploaded resume.");
               }
             }}
           />
@@ -117,12 +123,14 @@ export default function ResumePage() {
         >
           Improve with AI
         </button>
+        {resume.ai_note && <p className="text-sm">{resume.ai_note}</p>}
         {improve?.message && <p className="text-sm">{improve.message}</p>}
         {improve?.critique && <p className="text-sm">{improve.critique}</p>}
         {(improve?.proposals || []).map((proposal) => (
           <div key={proposal.original} className="text-sm border-t border-raised pt-2">
             <p>{proposal.original}</p>
-            {proposal.flag && <p className="text-mute">{proposal.flag}</p>}
+            {proposal.proposed !== proposal.original && <p>{proposal.proposed}</p>}
+            {proposal.flag && <p className="text-mute">Suggestion: {proposal.flag}</p>}
             <button
               type="button"
               className="underline"
@@ -222,25 +230,55 @@ export default function ResumePage() {
             <textarea className="mt-1 w-full px-3 py-2 h-28" value={resume.metrics.join("\n")} onChange={(e) => setResume({ ...resume, metrics: e.target.value.split("\n") })} />
           </label>
           <label className="text-sm text-mute col-span-2">
+            Projects
+            <textarea className="mt-1 w-full px-3 py-2 h-20" value={(resume.projects || []).map((item) => [item.name, ...(item.bullets || [])].join(" | ")).join("\n")} onChange={(e) => setResume({ ...resume, projects: e.target.value.split("\n").filter(Boolean).map((line) => { const [name, ...bullets] = line.split("|").map((part) => part.trim()); return { name: name || "", bullets }; }) })} />
+          </label>
+          <label className="text-sm text-mute col-span-2">
             Certifications
             <textarea className="mt-1 w-full px-3 py-2 h-20" value={(resume.certifications || []).join("\n")} onChange={(e) => setResume({ ...resume, certifications: e.target.value.split("\n").map((s) => s.trim()).filter(Boolean) })} />
           </label>
         </section>
         <section className="panel p-6 space-y-3">
-          <h2 className="text-xl">Behavioral Q&A bank</h2>
-          <p className="text-sm text-mute">Optional. Pick a question, write your own answer, and save. Nothing is invented.</p>
-          <div className="flex flex-wrap gap-2">
-            {bank.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="text-xs underline"
-                onClick={() => setResume({ ...resume, behavioral_qa: [...resume.behavioral_qa, { q: item.question, a: "" }] })}
-              >
-                {item.question}
-              </button>
-            ))}
-          </div>
+          <h2 className="text-xl">Behavioral assessment</h2>
+          <p className="text-sm text-mute">{bank.note || "Optional. Results are work strengths, not a clinical diagnosis."}</p>
+          {(bank.likert || []).map((item) => (
+            <label key={item.id} className="block text-sm">
+              {item.text}
+              <select className="mt-1 block px-3 py-2" value={answers[item.id] || ""} onChange={(e) => setAnswers({ ...answers, [item.id]: e.target.value })}>
+                <option value="">Skip</option>
+                <option value="1">Strongly disagree</option>
+                <option value="2">Disagree</option>
+                <option value="3">Neutral</option>
+                <option value="4">Agree</option>
+                <option value="5">Strongly agree</option>
+              </select>
+            </label>
+          ))}
+          {(bank.sjt || []).map((item) => (
+            <label key={item.id} className="block text-sm">
+              {item.prompt}
+              <select className="mt-1 block w-full px-3 py-2" value={answers[item.id] || ""} onChange={(e) => setAnswers({ ...answers, [item.id]: e.target.value })}>
+                <option value="">Skip</option>
+                {item.choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.text}</option>)}
+              </select>
+            </label>
+          ))}
+          <label className="block text-sm text-mute">
+            Optional follow-up
+            <textarea className="mt-1 w-full px-3 py-2 h-20" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
+          </label>
+          <button
+            type="button"
+            className="rounded-full border border-raised px-4 py-2 text-sm"
+            onClick={async () => {
+              const scored = await api<{ summary: string }>("/api/resume/behavioral-assessment", { method: "POST", body: JSON.stringify({ answers, follow_up: followUp }) });
+              setResume({ ...resume, behavioral_profile: scored });
+              setStatus(scored.summary);
+            }}
+          >
+            Score assessment
+          </button>
+          {resume.behavioral_profile?.summary && <p className="text-sm">{resume.behavioral_profile.summary}</p>}
           {resume.behavioral_qa.map((item, idx) => (
             <div key={idx} className="space-y-2">
               <input className="w-full px-3 py-2" value={item.q} placeholder="Question" onChange={(e) => {

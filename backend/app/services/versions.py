@@ -21,7 +21,9 @@ def snapshot_resume(resume: Resume, user: User) -> dict[str, Any]:
         "skills": resume.skills or [],
         "metrics": resume.metrics or [],
         "certifications": getattr(resume, "certifications", None) or [],
+        "projects": getattr(resume, "projects", None) or [],
         "behavioral_qa": resume.behavioral_qa or [],
+        "behavioral_profile": getattr(resume, "behavioral_profile", None) or {},
     }
 
 
