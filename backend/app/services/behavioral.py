@@ -1,74 +1,96 @@
-"""Behavioral question bank. Answers are stored only when the user writes them."""
+"""Optional behavioral assessment. Scores are strengths, not a diagnosis."""
 
 from __future__ import annotations
 
-QUESTIONS = [
-    {"id": "teamwork", "theme": "Teamwork", "levels": {
-        "entry": "Tell us about a time you helped a classmate, coworker, or teammate finish something.",
-        "professional": "Tell us about a time you helped a team deliver work that one person could not finish alone.",
-        "clinical": "Tell us about a time you coordinated with other clinicians or staff to care for someone.",
-    }},
-    {"id": "conflict", "theme": "Conflict", "levels": {
-        "entry": "Tell us about a disagreement at school or work and how you handled it.",
-        "professional": "Tell us about a workplace disagreement and how you reached a workable outcome.",
-        "clinical": "Tell us about a disagreement over a care plan and how you handled it.",
-    }},
-    {"id": "leadership", "theme": "Leadership", "levels": {
-        "entry": "Tell us about a time you took responsibility for a task without being asked.",
-        "professional": "Tell us about a time you led a piece of work and what you did when it slipped.",
-        "clinical": "Tell us about a time you directed care or a shift when the usual lead was unavailable.",
-    }},
-    {"id": "problem", "theme": "Problem solving", "levels": {
-        "entry": "Tell us about a problem you solved with the information you had.",
-        "professional": "Tell us about a hard problem at work, what you tried, and what happened.",
-        "clinical": "Tell us about a clinical or operational problem you worked through.",
-    }},
-    {"id": "reliability", "theme": "Reliability", "levels": {
-        "entry": "Tell us about a time you kept a commitment when it was inconvenient.",
-        "professional": "Tell us about a time you met a deadline or coverage need that others were counting on.",
-        "clinical": "Tell us about a time you maintained safe coverage or follow-through for a patient or team.",
-    }},
-    {"id": "customer", "theme": "Customer focus", "levels": {
-        "entry": "Tell us about a time you helped a customer, patient, or visitor.",
-        "professional": "Tell us about a time you handled a difficult customer or stakeholder.",
-        "clinical": "Tell us about a time you explained a hard update to a patient or family.",
-    }},
-    {"id": "pressure", "theme": "Pressure", "levels": {
-        "entry": "Tell us about a busy day and how you decided what to do first.",
-        "professional": "Tell us about a high-pressure period and how you kept the work accurate.",
-        "clinical": "Tell us about a high-acuity or high-volume period and how you prioritized.",
-    }},
-    {"id": "learning", "theme": "Learning", "levels": {
-        "entry": "Tell us about something new you learned so you could do a task.",
-        "professional": "Tell us about a skill you learned on the job and how you used it.",
-        "clinical": "Tell us about a protocol or skill you learned and then used in practice.",
-    }},
+LIKERT = [
+    {"id": "c1", "trait": "conscientiousness", "text": "I finish tasks I start, even when they take longer than expected."},
+    {"id": "c2", "trait": "conscientiousness", "text": "I keep my work organized and check it before I hand it off."},
+    {"id": "t1", "trait": "teamwork", "text": "I change my plan when a teammate has a better way to finish the work."},
+    {"id": "t2", "trait": "teamwork", "text": "I share credit and help others meet a shared deadline."},
+    {"id": "l1", "trait": "leadership", "text": "I step in to coordinate work when a group does not have a clear next step."},
+    {"id": "l2", "trait": "leadership", "text": "I explain the goal so other people can act without waiting for me."},
+    {"id": "s1", "trait": "stress_tolerance", "text": "I stay accurate when the day is busy or the request changes."},
+    {"id": "s2", "trait": "stress_tolerance", "text": "I recover quickly after a setback and keep the next task moving."},
+    {"id": "u1", "trait": "customer_orientation", "text": "I listen for what a customer, patient, or coworker actually needs."},
+    {"id": "u2", "trait": "customer_orientation", "text": "I follow up until the other person knows what will happen next."},
 ]
 
+SJT = [
+    {
+        "id": "sjt_team",
+        "trait": "teamwork",
+        "prompt": "A teammate misses a handoff the day before a deadline. What do you do first?",
+        "choices": [
+            {"id": "a", "text": "Tell the group and split the remaining work.", "score": 5},
+            {"id": "b", "text": "Finish only your own part and wait.", "score": 2},
+            {"id": "c", "text": "Redo their part without telling anyone.", "score": 3},
+        ],
+    },
+    {
+        "id": "sjt_stress",
+        "trait": "stress_tolerance",
+        "prompt": "Two urgent requests arrive at the same time. What do you do?",
+        "choices": [
+            {"id": "a", "text": "Rank them by impact and say which one starts first.", "score": 5},
+            {"id": "b", "text": "Start both and finish neither on time.", "score": 2},
+            {"id": "c", "text": "Ignore both until someone asks again.", "score": 1},
+        ],
+    },
+    {
+        "id": "sjt_customer",
+        "trait": "customer_orientation",
+        "prompt": "Someone is upset about a delay you did not cause. What do you do?",
+        "choices": [
+            {"id": "a", "text": "Acknowledge the delay and give the next update time.", "score": 5},
+            {"id": "b", "text": "Explain why it is not your fault.", "score": 2},
+            {"id": "c", "text": "Transfer them without an update.", "score": 1},
+        ],
+    },
+]
 
-def level_for(experience_level: str) -> str:
-    if experience_level in {"high_school", "entry_level", "college"}:
-        return "entry"
-    if experience_level in {"licensed_clinical"}:
-        return "clinical"
-    return "professional"
+TRAITS = ["conscientiousness", "teamwork", "leadership", "stress_tolerance", "customer_orientation"]
 
 
 def bank_for(experience_level: str = "") -> list[dict]:
-    level = level_for(experience_level)
-    return [
-        {"id": item["id"], "theme": item["theme"], "question": item["levels"][level], "level": level}
-        for item in QUESTIONS
-    ]
+    return [{"id": item["id"], "theme": item["trait"], "question": item["text"], "kind": "likert"} for item in LIKERT]
 
 
-def strength_summary(answers: list[dict]) -> str:
-    themes = []
-    for item in answers:
-        answer = (item.get("a") or "").strip()
-        question = (item.get("q") or "").strip()
-        if answer and question:
-            themes.append(question)
-    if not themes:
-        return ""
-    return "Answered questions cover: " + "; ".join(themes[:4]) + "."
+def assessment() -> dict:
+    return {
+        "likert": LIKERT,
+        "sjt": SJT,
+        "scale": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"],
+        "note": "These items are public-domain IPIP-style statements. Results are work strengths, not a clinical diagnosis.",
+    }
+
+
+def score_assessment(answers: dict) -> dict:
+    totals = {trait: [] for trait in TRAITS}
+    for item in LIKERT:
+        raw = answers.get(item["id"])
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if 1 <= value <= 5:
+            totals[item["trait"]].append(value)
+    for item in SJT:
+        choice = str(answers.get(item["id"]) or "")
+        match = next((option for option in item["choices"] if option["id"] == choice), None)
+        if match:
+            totals[item["trait"]].append(int(match["score"]))
+    scores = {}
+    strengths = []
+    for trait, values in totals.items():
+        if not values:
+            continue
+        score = round(sum(values) / len(values), 2)
+        scores[trait] = score
+        if score >= 4:
+            strengths.append(trait.replace("_", " "))
+    return {
+        "scores": scores,
+        "strengths": strengths,
+        "summary": ("Strengths: " + ", ".join(strengths)) if strengths else "No scored strengths yet.",
+        "diagnosis": False,
+    }

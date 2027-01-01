@@ -46,6 +46,13 @@ def _slug_ok(slug: str) -> bool:
     return bool(slug) and "/" not in slug and ".." not in slug and " " not in slug and len(slug) < 80
 
 
+@router.get("/integrations/ai-status")
+def ai_status(user: User = Depends(require_mfa), db: Session = Depends(get_db)):
+    from app.llm.provider import provider_status
+
+    return provider_status(db, user.id)
+
+
 @router.get("/integrations")
 def list_integrations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = db.query(UserIntegration).filter(UserIntegration.user_id == user.id).all()

@@ -40,7 +40,7 @@ def review_detail(application_id: str, user: User = Depends(get_current_user), d
     if resume:
         merged, source_label = merge_resume_sources(resume, user)
         master = merged
-        if (app.tailored_resume or {}).get("materials_version") != 2:
+        if (app.tailored_resume or {}).get("materials_version") != 3:
             store_materials(db, user, app, app.job, merged)
             db.commit()
             db.refresh(app)

@@ -15,6 +15,8 @@ type Resume = {
   skills?: string[];
   metrics?: string[];
   certifications?: string[];
+  projects?: { name?: string; bullets?: string[] }[];
+  ai_note?: string;
   resume_source?: string;
   experience?: { title?: string; company?: string; dates?: string; bullets?: string[] }[];
   education?: { school?: string; degree?: string; dates?: string }[];
@@ -58,6 +60,7 @@ export default function MaterialsPage() {
             {review ? `${review.job.title} at ${review.job.company}` : "Application materials"}
           </h1>
           {source && <p className="mt-2 text-sm text-mute">Source: {source}</p>}
+          {resume.ai_note && <p className="mt-2 text-sm">{resume.ai_note}</p>}
         </div>
         <a className="rounded-full bg-ink text-bg px-4 py-2 text-sm" href={`/api/applications/${params.id}/pdf/download`}>
           Download PDF
@@ -100,6 +103,16 @@ export default function MaterialsPage() {
                   </ul>
                 </section>
               ))}
+              <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Projects</h3>
+              {(resume.projects || []).map((item, index) => (
+                <section key={`${item.name}-${index}`} className="mt-4">
+                  <p className="font-medium">{item.name}</p>
+                  <ul className="mt-2 list-disc pl-5 text-sm leading-6">
+                    {(item.bullets || []).map((bullet) => <li key={bullet}>{bullet}</li>)}
+                  </ul>
+                </section>
+              ))}
+              {(resume.projects || []).length === 0 && <p className="mt-3 text-sm">None listed.</p>}
               <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Certifications</h3>
               <p className="mt-3 text-sm">{(resume.certifications || []).join(" · ") || "None listed."}</p>
               <h3 className="mt-8 text-xs tracking-[0.16em] uppercase border-b border-black pb-1">Selected results</h3>

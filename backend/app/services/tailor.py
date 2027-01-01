@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.llm.provider import get_llm_provider
+from app.llm.provider import get_llm_provider, provider_for_user
 from app.sanitize import sanitize_html, sanitize_text
 from app.services.resume_parse import profile_from_text
 
@@ -22,7 +22,10 @@ def resume_to_dict(resume, user) -> dict[str, Any]:
         "skills": resume.skills or [],
         "metrics": resume.metrics or [],
         "certifications": getattr(resume, "certifications", None) or [],
+        "projects": getattr(resume, "projects", None) or [],
         "behavioral_qa": resume.behavioral_qa or [],
+        "behavioral_profile": getattr(resume, "behavioral_profile", None) or {},
+        "ai_note": getattr(resume, "ai_note", "") or "",
         "master_version_id": getattr(resume, "current_version_id", "") or "",
     }
 
@@ -70,6 +73,10 @@ def merge_resume_sources(resume, user) -> tuple[dict[str, Any], str]:
             merged["education"] = uploaded["education"]
         if not _filled(merged.get("skills")) and uploaded.get("skills"):
             merged["skills"] = uploaded["skills"]
+        if not _filled(merged.get("projects")) and uploaded.get("projects"):
+            merged["projects"] = uploaded["projects"]
+        if not _filled(merged.get("certifications")) and uploaded.get("certifications"):
+            merged["certifications"] = uploaded["certifications"]
         if not _filled(merged.get("phone")) and uploaded.get("phone"):
             merged["phone"] = uploaded["phone"]
     if has_upload and has_builder:
@@ -147,6 +154,7 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
 
     # The model may reorder emphasis, but its output is used only when it stays within known facts.
     llm = provider or get_llm_provider()
+    tailored_note = ""
     if llm is not None:
         try:
             raw = llm.complete(
@@ -163,15 +171,16 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
             extra = [word for word in re_words(candidate) if len(word) > 3 and word not in known and word not in job_text]
             if candidate and not extra:
                 summary = f"{target} {candidate}"
-        except (json.JSONDecodeError, TypeError, AttributeError, KeyError, ValueError):
+        except Exception as exc:  # noqa: BLE001
             candidate = ""
+            tailored_note = f"AI not configured / AI error: {str(exc)[:160]}, used basic parsing"
 
     tailored = dict(resume)
     tailored["summary_html"] = sanitize_html(f"<p>{sanitize_text(summary, 1200)}</p>")
     tailored["skills"] = skills_sorted
     tailored["experience"] = experience_sorted
     tailored["target_job"] = {"title": job.get("title"), "company": job.get("company")}
-    tailored["materials_version"] = 2
+    tailored["materials_version"] = 3
     company = job.get("company") or "your team"
     title = job.get("title") or "the open role"
     letter_bits = [f"I am applying for {title} at {company}."]
@@ -193,6 +202,8 @@ def tailor_resume(resume: dict[str, Any], job: dict[str, Any], provider=None) ->
     tailored["email"] = resume.get("email") or tailored.get("email")
     tailored["cover_letter"] = " ".join(letter_bits)
     tailored["qa_answers"] = resume.get("behavioral_qa") or []
+    tailored["projects"] = resume.get("projects") or []
+    tailored["ai_note"] = tailored_note or resume.get("ai_note") or ""
     return tailored
 
 

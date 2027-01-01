@@ -39,14 +39,52 @@ class MockLLMProvider:
                     "seed": seed,
                 }
             )
-        if "tailor" in lower or "resume" in lower:
+        if "parse this resume" in lower:
+            from app.services.resume_parse import profile_from_text
+
+            marker = "RESUME_TEXT:"
+            text = prompt.split(marker, 1)[1] if marker in prompt else prompt
+            profile = profile_from_text(text)
+            profile["summary"] = profile.get("summary") or " ".join(text.split()[:40])
+            return json.dumps(profile)
+        if "critique this resume" in lower:
+            proposals = []
+            for line in prompt.splitlines():
+                bullet = line.strip(" -•")
+                if len(bullet) > 40 and not any(ch.isdigit() for ch in bullet) and "RESUME" not in bullet and "TARGET" not in bullet:
+                    proposals.append({
+                        "section": "experience",
+                        "original": bullet[:500],
+                        "proposed": bullet[:480].rstrip(".") + ".",
+                        "flag": "Add a real metric if you have one. This rewrite does not invent a number.",
+                    })
+                if len(proposals) >= 4:
+                    break
             return json.dumps(
                 {
-                    "summary": "Results-focused operator aligning experience to this role's requirements.",
-                    "highlighted_skills": ["execution", "communication", "ownership"],
+                    "critique": "Several bullets describe the work without a result. Add a metric you can support.",
+                    "proposals": proposals,
+                }
+            )
+        if "write a resume summary" in lower:
+            from app.services.ai_resume import fallback_summary
+            from app.services.resume_parse import profile_from_text
+
+            facts = prompt.split("numbers.", 1)[-1].strip()
+            return fallback_summary(profile_from_text(facts), facts)
+        if "tailor" in lower or "resume" in lower:
+            summary = ""
+            if "SUMMARY:" in prompt:
+                summary = prompt.split("SUMMARY:", 1)[1].strip().split("\n", 1)[0][:400]
+            return json.dumps(
+                {
+                    "summary": summary or "Experience aligned to this role using only facts already on the resume.",
+                    "highlighted_skills": [],
                     "seed": seed,
                 }
             )
+        if "behavioral profile" in lower:
+            return json.dumps({"summary": "Strengths below come only from the answers that were submitted."})
         return json.dumps({"text": "ok", "seed": seed})
 
 
@@ -78,13 +116,12 @@ class AnthropicProvider:
         self.model = model
 
     def complete(self, prompt: str, *, system: str = "") -> str:
-        settings = get_settings()
-        if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+        if not live_llm_allowed():
             raise RuntimeError("real LLM calls are disabled in test/CI")
         validate_public_url(self.base_url + "/v1/messages")
         payload: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": 800,
+            "max_tokens": 4000,
             "system": system or "You are a precise career writing assistant.",
             "messages": [{"role": "user", "content": prompt}],
         }
@@ -110,8 +147,7 @@ class OpenAICompatProvider:
         self.model = model
 
     def complete(self, prompt: str, *, system: str = "") -> str:
-        settings = get_settings()
-        if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+        if not live_llm_allowed():
             raise RuntimeError("real LLM calls are disabled in test/CI")
         validate_public_url(self.base_url + "/chat/completions")
         payload: dict[str, Any] = {
@@ -130,10 +166,50 @@ class OpenAICompatProvider:
         return data["choices"][0]["message"]["content"]
 
 
+def live_llm_allowed() -> bool:
+    """CI and pytest stay mocked unless a test opts into a mocked HTTP provider."""
+    if os.getenv("LLM_PROVIDER_HTTP_MOCK") == "1":
+        return True
+    settings = get_settings()
+    if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+        return False
+    return True
+
+
+def provider_status(db, user_id: str) -> dict:
+    settings = get_settings()
+    from app.models import UserIntegration
+    from app.services.integrations import load_config
+
+    row = (
+        db.query(UserIntegration)
+        .filter(UserIntegration.user_id == user_id, UserIntegration.provider == "llm")
+        .one_or_none()
+    )
+    config = load_config(row) if row else {}
+    provider, _base, model, api_key = resolve_llm_config(config)
+    configured = bool(api_key or settings.llm_api_key)
+    live = live_llm_allowed() and configured
+    if not live_llm_allowed():
+        label = f"Mock AI: {provider if api_key else 'mock'} / {model or settings.llm_model}"
+    elif not configured:
+        label = "AI not configured"
+    else:
+        label = f"Live AI: {provider} / {model or settings.llm_model}"
+    return {
+        "configured": configured,
+        "live": live,
+        "mode": "live" if live else "mock",
+        "provider": provider if api_key else (settings.llm_provider or "mock"),
+        "model": model if api_key else settings.llm_model,
+        "label": label,
+    }
+
+
 def provider_for_user(db, user_id: str) -> LLMProvider:
     """Prefer the user's Integrations LLM key, then the server key, then the mock."""
     settings = get_settings()
-    if settings.llm_force_mock or settings.testing or os.getenv("CI") or os.getenv("PYTEST_CURRENT_TEST"):
+    if not live_llm_allowed():
         return MockLLMProvider()
     from app.models import UserIntegration
     from app.services.integrations import load_config
@@ -158,13 +234,7 @@ def provider_for_user(db, user_id: str) -> LLMProvider:
 
 def get_llm_provider() -> LLMProvider:
     settings = get_settings()
-    force_mock = (
-        settings.llm_force_mock
-        or settings.testing
-        or os.getenv("CI")
-        or os.getenv("PYTEST_CURRENT_TEST")
-        or not settings.llm_api_key
-    )
+    force_mock = (not live_llm_allowed()) or not settings.llm_api_key
     if force_mock:
         return MockLLMProvider()
     try:

@@ -88,11 +88,7 @@ export default function OnboardingPage() {
       await api("/api/billing/terms/accept", { method: "POST" });
     }
     await api("/api/onboarding/complete", { method: "POST" });
-    try {
-      await api("/api/jobs/discover", { method: "POST" });
-    } catch {
-      // Discovery can wait. Completion is already saved, so the tracker stays reachable.
-    }
+    sessionStorage.setItem("rs_discover", "1");
     router.push("/tracker");
   }
 

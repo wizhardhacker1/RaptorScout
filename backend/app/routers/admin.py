@@ -124,9 +124,13 @@ def admin_ai_status(user: User = Depends(require_admin), db: Session = Depends(g
     )
     configured = bool(settings.llm_api_key) or bool(user_key and user_key.config_encrypted)
     forced = settings.llm_force_mock or settings.testing
+    from app.llm.provider import provider_status
+
+    status = provider_status(db, user.id)
     return {
-        "configured": configured and not forced,
-        "banner": "" if configured and not forced else "AI not configured",
+        "configured": status["configured"] and status["live"],
+        "banner": "" if status["live"] else status["label"],
+        **status,
     }
 
 

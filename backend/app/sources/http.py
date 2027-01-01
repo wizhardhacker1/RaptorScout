@@ -26,6 +26,8 @@ PROVIDER_HOSTS = {
     "greenhouse": ["boards-api.greenhouse.io"],
     "lever": ["api.lever.co"],
     "ashby": ["api.ashbyhq.com"],
+    "remoteok": ["remoteok.com"],
+    "weworkremotely": ["weworkremotely.com"],
 }
 
 
@@ -94,6 +96,19 @@ def get_json(url: str, *, hosts: list[str] | None = None, headers: dict[str, str
         resp = client.get(url)
         resp.raise_for_status()
         return resp.json()
+
+
+def get_text(url: str, *, hosts: list[str]) -> str:
+    assert_allowed(url, hosts)
+    _rate_limit(url)
+    headers = {
+        "User-Agent": "RaptorScout/1.0 (+https://localhost; respectful job discovery)",
+        "Accept": "application/rss+xml, application/xml, text/xml, application/json",
+    }
+    with httpx.Client(timeout=20.0, follow_redirects=False, headers=headers) as client:
+        resp = client.get(url)
+        resp.raise_for_status()
+        return resp.text
 
 
 def post_json(url: str, payload: dict, *, hosts: list[str], headers: dict[str, str] | None = None) -> dict | list:

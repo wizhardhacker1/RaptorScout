@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -23,25 +23,59 @@ def client_ip(request: Request) -> str:
 
 def get_current_user(
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     rs_session: str | None = Cookie(default=None, alias="rs_session"),
 ) -> User:
+    from app.models import AuthSession
+    from app.services.sessions import rotate_refresh, session_alive, touch_session
+
     settings = get_settings()
     token = rs_session or request.cookies.get(settings.session_cookie_name)
-    if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    try:
-        payload = decode_token(token)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session") from exc
-    if payload.get("typ") != "session":
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session type")
-    user = db.get(User, payload.get("sub"))
+    payload = None
+    if token:
+        try:
+            payload = decode_token(token)
+        except Exception:
+            payload = None
+    row = None
+    if payload and payload.get("typ") == "session" and payload.get("sid"):
+        row = db.get(AuthSession, payload.get("sid"))
+        if row and row.user_id == payload.get("sub") and session_alive(row):
+            access = touch_session(db, row)
+            _set_session_cookie(response, settings.session_cookie_name, access, settings.access_token_minutes * 60)
+            db.commit()
+        else:
+            row = None
+    if row is None:
+        refresh = request.cookies.get(settings.refresh_cookie_name)
+        rotated = rotate_refresh(db, refresh) if refresh else None
+        if not rotated:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        row, access, new_refresh = rotated
+        _set_session_cookie(response, settings.session_cookie_name, access, settings.access_token_minutes * 60)
+        if new_refresh:
+            _set_session_cookie(response, settings.refresh_cookie_name, new_refresh, settings.session_absolute_hours * 3600)
+        db.commit()
+    user = db.get(User, row.user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
     if user.disabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
     return user
+
+
+def _set_session_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        name,
+        value,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite=settings.cookie_samesite,
+        max_age=max_age,
+        path="/",
+    )
 
 
 def get_mfa_pending_user(

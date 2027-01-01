@@ -9,7 +9,7 @@ from app.schemas import StatusUpdateIn
 from app.services.billing import create_invoice, get_settings_row, invoice_payload, user_accepted
 from app.services.outcomes import InvalidTransition, history, record_status
 from app.services.pipeline import approve_application as approve_and_submit
-from app.services.resolve import apply_label
+from app.services.resolve import apply_label, source_label
 from app.services.storage import get_pdf, presign_get
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -61,6 +61,9 @@ def _serialize(app: Application, probability: dict | None = None) -> dict:
             "resolved_apply_url": job.resolved_apply_url or "",
             "ats_type": job.ats_type or "",
             "apply_label": apply_label(job.ats_type or ""),
+            "source_label": source_label(job.source or ""),
+            "listing_url": job.url or "",
+            "attribution": job.attribution or "",
         },
     }
     return payload

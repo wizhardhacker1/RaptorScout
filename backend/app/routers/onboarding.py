@@ -109,36 +109,35 @@ async def upload_resume(
     except ResumeParseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     provider = provider_for_user(db, user.id)
-    summary = text[:400]
-    try:
-        drafted = provider.complete(
-            "Summarize this resume using only facts present in the text. Do not add employers, dates, or degrees.\n" + text[:3000],
-            system="Return plain text only.",
-        )
-        if drafted and not drafted.strip().startswith("{"):
-            summary = drafted.strip()[:400]
-    except Exception:
-        summary = text[:400]
-    skills = skills_from_text(text)
-    education = education_from_text(text)
+    from app.services.ai_resume import parse_resume_profile, write_summary
+
+    profile, parse_note = parse_resume_profile(text, provider)
+    summary, summary_note = write_summary(profile, text, provider)
+    profile["summary"] = summary
     draft = {
-        "headline": text.split(".", 1)[0][:120],
+        "headline": profile.get("headline") or text.split(".", 1)[0][:120],
         "summary": summary,
-        "skills": skills,
-        "education": education,
-        "location": "",
+        "skills": profile.get("skills") or [],
+        "education": profile.get("education") or [],
+        "location": profile.get("location") or "",
         "excerpt": text[:400],
         "provider": getattr(provider, "name", "none"),
+        "ai_note": parse_note or summary_note,
     }
     state = dict(user.interview_state or {})
     state["uploaded_resume_excerpt"] = text[:2000]
     state["resume_draft"] = draft
     user.interview_state = state
     resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    if resume is None:
+        resume = Resume(user_id=user.id)
+        db.add(resume)
+        db.flush()
     needs_choice = False
     if resume:
         resume.uploaded_text = text[:20000]
-        resume.uploaded_profile = profile_from_text(text)
+        resume.uploaded_profile = profile
+        resume.ai_note = draft.get("ai_note") or ""
         from app.routers.resume import apply_uploaded_profile, builder_has_edits
 
         if builder_has_edits(resume):

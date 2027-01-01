@@ -134,7 +134,7 @@ def skills_from_text(text: str) -> list[str]:
 
 
 _SECTION = re.compile(
-    r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective|certifications|licenses)\b[:\s]*$",
+    r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective|certifications|licenses|projects|project experience)\b[:\s]*$",
     re.I,
 )
 _DATE = re.compile(
@@ -166,6 +166,8 @@ def profile_from_text(text: str) -> dict:
             current = header.group(1).lower()
             if current in {"work experience", "employment", "professional experience"}:
                 current = "experience"
+            if current in {"project experience"}:
+                current = "projects"
             sections.setdefault(current, [])
             continue
         sections.setdefault(current, []).append(line)
@@ -175,8 +177,7 @@ def profile_from_text(text: str) -> dict:
     for line in sections.get("experience") or []:
         bullet = line.lstrip("•*-– ").strip() if line[:1] in {"•", "-", "*", "–"} else ""
         if bullet and pending:
-            if len(pending["bullets"]) < 6:
-                pending["bullets"].append(bullet[:300])
+            pending["bullets"].append(bullet[:500])
             continue
         dates = ""
         match = _DATE.search(line)
@@ -191,13 +192,23 @@ def profile_from_text(text: str) -> dict:
             title = parts[0][:200] if parts else body[:200]
             company = parts[1][:200] if len(parts) > 1 else ""
             pending = {"title": title, "company": company, "dates": dates[:80], "bullets": []}
-            if len(experience) >= 8:
-                pending = None
-                break
-        elif pending and len(line) < 180:
-            pending["bullets"].append(line[:300])
-    if pending and len(experience) < 8:
+        elif pending:
+            pending["bullets"].append(line[:500])
+    if pending:
         experience.append(pending)
+
+    projects: list[dict] = []
+    project_pending: dict | None = None
+    for line in sections.get("projects") or []:
+        bullet = line.lstrip("•*-– ").strip() if line[:1] in {"•", "-", "*", "–"} else ""
+        if bullet and project_pending:
+            project_pending["bullets"].append(bullet[:500])
+            continue
+        if project_pending:
+            projects.append(project_pending)
+        project_pending = {"name": line[:200], "bullets": []}
+    if project_pending:
+        projects.append(project_pending)
 
     education = education_from_text(text)
     edu_lines = sections.get("education") or []
@@ -211,10 +222,13 @@ def profile_from_text(text: str) -> dict:
                 dates = match.group(0)
                 body = line.replace(dates, "").strip(" |-–,")
             degree = education_from_text(line)
+            parts = [part.strip() for part in re.split(r"\s*[|]\s*", body) if part.strip()]
+            school = parts[-1] if len(parts) > 1 else body
+            degree_label = degree[0]["degree"] if degree else (parts[0] if len(parts) > 1 else "")
             parsed_edu.append(
                 {
-                    "school": body[:200],
-                    "degree": degree[0]["degree"] if degree else "",
+                    "school": school[:200],
+                    "degree": degree_label,
                     "dates": dates[:80],
                 }
             )
@@ -229,6 +243,12 @@ def profile_from_text(text: str) -> dict:
         for line in lines:
             if re.search(r"\b(certified|certification|license)\b", line, re.I) and len(line) < 160:
                 certs.append(line)
+    section_skills = []
+    for line in sections.get("skills") or []:
+        for part in re.split(r"[,;/|]", line):
+            skill = part.strip(" .")
+            if 1 < len(skill) < 40 and skill.lower() not in {item.lower() for item in section_skills}:
+                section_skills.append(skill)
     header = sections.get("header") or lines[:4]
     headline = header[0][:120] if header else ""
     summary_lines = sections.get("summary") or sections.get("profile") or []
@@ -237,10 +257,11 @@ def profile_from_text(text: str) -> dict:
     return {
         "headline": headline,
         "summary": " ".join(summary_lines)[:800],
-        "skills": skills_from_text(text),
+        "skills": section_skills or skills_from_text(text),
         "education": education,
         "experience": experience,
-        "certifications": certs[:8],
+        "projects": projects,
+        "certifications": certs,
         "email": email_match.group(0) if email_match else "",
         "phone": phone_match.group(0).strip() if phone_match else "",
     }
