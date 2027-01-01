@@ -138,9 +138,12 @@ def handle_inbox_message(message_id: str) -> str:
                 job = app.job
                 hay = f"{msg.subject} {msg.body}".lower()
                 if job.company.lower() in hay or job.title.lower() in hay:
-                    from app.services.outcomes import record_status
+                    from app.services.outcomes import InvalidTransition, record_status
 
-                    record_status(db, user, app, target_status, "alert email")
+                    try:
+                        record_status(db, user, app, target_status, "alert email")
+                    except InvalidTransition:
+                        continue
                     break
         msg.processed = True
         db.commit()
@@ -207,9 +210,9 @@ def send_daily_digests() -> int:
             counts = {}
             for app in apps:
                 counts[app.status] = counts.get(app.status, 0) + 1
-            body = "Daily RaptorScout digest\n" + "\n".join(f"{k}: {v}" for k, v in sorted(counts.items()))
+            body = "Daily SierraX-RaptorScout digest\n" + "\n".join(f"{k}: {v}" for k, v in sorted(counts.items()))
             notify_user(db, user, "Daily digest", body, kind="digest")
-            send_email(user.email, "RaptorScout daily digest", body)
+            send_email(user.email, "SierraX-RaptorScout daily digest", body)
             sent += 1
         db.commit()
         return sent

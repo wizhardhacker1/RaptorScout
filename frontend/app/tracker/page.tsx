@@ -132,6 +132,11 @@ export default function TrackerPage() {
                         Approve submit
                       </button>
                     )}
+                    {["applied", "viewed", "interview", "offer"].includes(app.status) && app.status === "offer" ? (
+                      <button onClick={() => markHired(app.id)} className="mt-3 block text-sm underline">
+                        Offer accepted / Hired
+                      </button>
+                    ) : null}
                     {["applied", "viewed", "interview", "offer"].includes(app.status) && (
                       <select
                         className="mt-3 block text-sm"
@@ -151,7 +156,7 @@ export default function TrackerPage() {
                         <option value="viewed">Viewed</option>
                         <option value="interview">Interview</option>
                         <option value="offer">Offer</option>
-                        <option value="hired">Hired</option>
+                        {app.status === "offer" && <option value="hired">Hired</option>}
                         <option value="rejected">Rejected</option>
                         <option value="withdrawn">Withdrawn</option>
                       </select>

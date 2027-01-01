@@ -1,16 +1,14 @@
-import base64
-
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import Resume, User
 from app.llm.provider import provider_for_user
 from app.schemas import OnboardingProfileIn, ResumeConfirmIn
 from app.services.interview import build_resume_from_answers, next_question, record_answer
-from app.services.resume_parse import MAX_BYTES, ResumeParseError, parse_resume_bytes
+from app.services.resume_parse import MAX_BYTES, ResumeParseError, parse_resume_isolated
 from app.services.taxonomy import keywords_for, load_taxonomy, search_occupations
 from app.services.versions import create_version
 
@@ -18,16 +16,7 @@ router = APIRouter(tags=["onboarding"])
 
 
 def _parse_in_worker(filename: str, data: bytes) -> str:
-    from app.config import get_settings
-
-    if get_settings().testing:
-        return parse_resume_bytes(filename, data)
-    try:
-        from app.workers.tasks import parse_resume_upload
-
-        return parse_resume_upload.delay(filename, base64.b64encode(data).decode("ascii")).get(timeout=30)
-    except Exception:
-        return parse_resume_bytes(filename, data)
+    return parse_resume_isolated(filename, data)
 
 
 class AnswerIn(BaseModel):
@@ -50,7 +39,7 @@ def interview_state(user: User = Depends(get_current_user)):
 @router.post("/onboarding/interview")
 def answer_interview(
     payload: AnswerIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
@@ -64,7 +53,7 @@ def answer_interview(
 
 @router.post("/onboarding/interview/build")
 def build_interview_resume(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
@@ -91,7 +80,7 @@ def build_interview_resume(
 
 @router.post("/onboarding/skip")
 def skip_onboarding(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
@@ -102,7 +91,7 @@ def skip_onboarding(
 
 @router.post("/onboarding/resume-upload")
 async def upload_resume(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
     file: UploadFile = File(...),
@@ -142,7 +131,7 @@ async def upload_resume(
 @router.post("/onboarding/resume-confirm")
 def confirm_resume(
     payload: ResumeConfirmIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
@@ -160,7 +149,7 @@ def confirm_resume(
 @router.post("/onboarding/profile")
 def save_onboarding_profile(
     payload: OnboardingProfileIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
@@ -232,7 +221,7 @@ def taxonomy_search(q: str = "", user: User = Depends(get_current_user)):
 @router.post("/onboarding/targets")
 def save_targets(
     payload: TargetIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):

@@ -40,7 +40,7 @@ async def lifespan(_app: FastAPI):
 
 
 settings = get_settings()
-app = FastAPI(title="RaptorScout API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="SierraX-RaptorScout API", version="1.0.0", lifespan=lifespan)
 
 if settings.cors_origins:
     app.add_middleware(

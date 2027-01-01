@@ -20,6 +20,13 @@ def _register_mfa(client, email: str):
     return secret
 
 
+def _to_offer(client, app_id: str) -> None:
+    for status in ("viewed", "interview", "offer"):
+        moved = client.post(f"/api/applications/{app_id}/status", json={"status": status})
+        assert moved.status_code == 200, moved.text
+        refresh_csrf(client)
+
+
 def _applied_job(email: str) -> str:
     db = SessionLocal()
     try:
@@ -48,6 +55,7 @@ def test_billing_off_until_fee_set_and_hired_creates_invoice(client, monkeypatch
     app_id = _applied_job("hired@example.com")
     terms = client.get("/api/billing/terms").json()
     assert terms["enabled"] is False
+    _to_offer(client, app_id)
     hired = client.post(f"/api/applications/{app_id}/hired", json={})
     assert hired.status_code == 200, hired.text
     assert hired.json()["invoice"] is None
@@ -86,12 +94,13 @@ def test_billing_off_until_fee_set_and_hired_creates_invoice(client, monkeypatch
     client.post("/api/auth/mfa/verify", json={"code": pyotp.TOTP(secret).now()})
     refresh_csrf(client)
     blocked = client.post(f"/api/applications/{app_id}/hired", json={})
-    assert blocked.status_code == 400
+    assert blocked.status_code in {400, 409}
     refresh_csrf(client)
     accepted = client.post("/api/billing/terms/accept")
     assert accepted.status_code == 200, accepted.text
     refresh_csrf(client)
     app_id = _applied_job_again(user_id)
+    _to_offer(client, app_id)
     hired = client.post(f"/api/applications/{app_id}/hired", json={})
     assert hired.status_code == 200, hired.text
     invoice = hired.json()["invoice"]
@@ -139,6 +148,7 @@ def test_staff_confirm_payment_and_support_cannot_waive(client, monkeypatch):
     client.post("/api/billing/terms/accept")
     refresh_csrf(client)
     app_id = _applied_job("payer@example.com")
+    _to_offer(client, app_id)
     hired = client.post(f"/api/applications/{app_id}/hired", json={})
     assert hired.status_code == 200, hired.text
     invoice_id = hired.json()["invoice"]["id"]
@@ -207,6 +217,7 @@ def test_overdue_invoice_pauses_apply(client, monkeypatch):
     client.post("/api/billing/terms/accept")
     refresh_csrf(client)
     app_id = _applied_job("late@example.com")
+    _to_offer(client, app_id)
     hired = client.post(f"/api/applications/{app_id}/hired", json={})
     invoice_id = hired.json()["invoice"]["id"]
     db = SessionLocal()

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_current_user, require_csrf
+from app.deps import get_current_user, require_csrf, require_mfa
 from app.models import JobPreference, User
 from app.schemas import PreferencesIn, ProfileIn
 
@@ -108,7 +108,7 @@ def put_profile(
 
 @router.post("/onboarding/complete")
 def complete_onboarding(
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_mfa),
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):

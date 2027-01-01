@@ -7,12 +7,39 @@ from app.services.notify import notify_user
 
 STATUS_NOTIFY = {"interview", "offer", "rejected"}
 ALLOWED = {"applied", "viewed", "interview", "offer", "hired", "rejected", "withdrawn"}
+ORDER = ["applied", "viewed", "interview", "offer", "hired"]
+TERMINAL = {"hired", "rejected", "withdrawn"}
+PRE_SUBMIT = {"queued", "action_required"}
+
+
+class InvalidTransition(ValueError):
+    pass
+
+
+def can_transition(current: str, new: str) -> bool:
+    if current == new:
+        return True
+    if current in TERMINAL:
+        return False
+    if new in {"rejected", "withdrawn"}:
+        return current in PRE_SUBMIT or current in ORDER
+    if current in PRE_SUBMIT:
+        return new == "applied"
+    if current not in ORDER or new not in ORDER:
+        return False
+    if new == "hired":
+        return current == "offer"
+    return ORDER.index(new) > ORDER.index(current)
 
 
 def record_status(db: Session, user: User, app: Application, status: str, detail: str = "") -> Application:
     if status not in ALLOWED:
-        raise ValueError("Unknown application status")
+        raise InvalidTransition("Unknown application status")
     previous = app.status
+    if not can_transition(previous, status):
+        raise InvalidTransition(f"Cannot move from {previous} to {status}")
+    if previous == status:
+        return app
     app.status = status
     db.add(
         ApplicationEvent(

@@ -80,7 +80,28 @@ export default function BillingPage() {
               </p>
             )}
             {invoice.venmo_qr_svg && (
-              <div className="w-40 h-40 bg-white p-2" dangerouslySetInnerHTML={{ __html: invoice.venmo_qr_svg }} />
+              <img
+                className="w-40 h-40 bg-white p-2"
+                alt=""
+                src={`data:image/svg+xml;utf8,${encodeURIComponent(invoice.venmo_qr_svg)}`}
+              />
+            )}
+            {invoice.status === "needs_salary" && (
+              <form
+                className="flex gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  await api(`/api/billing/invoices/${invoice.id}/salary`, {
+                    method: "POST",
+                    body: JSON.stringify({ first_month_salary_cents: Math.round(Number(form.get("salary") || 0) * 100) }),
+                  });
+                  await load();
+                }}
+              >
+                <input name="salary" type="number" min="1" required placeholder="First-month salary" className="auth-field" />
+                <button className="auth-submit">Save salary</button>
+              </form>
             )}
             {invoice.zelle_destination && (
               <p className="text-sm">Zelle {invoice.zelle_destination}. Memo: {invoice.zelle_memo}</p>

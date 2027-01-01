@@ -54,7 +54,7 @@ def new_totp_secret() -> str:
 
 
 def totp_uri(secret: str, email: str) -> str:
-    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="RaptorScout")
+    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="SierraX-RaptorScout")
 
 
 def verify_totp(secret: str, code: str) -> bool:

@@ -348,7 +348,7 @@ def password_reset_request(
         link = f"{settings.public_url.rstrip('/')}/reset-password?token={raw}"
         send_email(
             user.email,
-            "RaptorScout password reset",
+            "SierraX-RaptorScout password reset",
             "Use this single-use link within 30 minutes, then enter your authenticator or recovery code:\n" + link,
         )
         audit(db, "password_reset_requested", user.email, user.id, ip)

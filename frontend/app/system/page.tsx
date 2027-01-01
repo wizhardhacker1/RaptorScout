@@ -29,7 +29,7 @@ export default function SystemPage() {
 
   return (
     <Shell>
-      <p className="text-mute text-sm">Admin</p>
+      <p className="text-mute text-sm">SierraX-RaptorScout admin</p>
       <h1 className="font-display text-4xl mt-2 tracking-tight">System</h1>
       {error && <p className="mt-4">{error}</p>}
       {data && (

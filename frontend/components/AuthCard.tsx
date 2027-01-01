@@ -44,7 +44,7 @@ export async function AuthCard({ title, children }: { title: string; children: R
             Review only exceptions.
           </h1>
           <p className="mt-6 text-lg text-mute max-w-md">
-            RaptorScout discovers matching jobs, tailors an ATS resume, and auto-applies when the score is at or above your match threshold and quality checks pass. Review is only for borderline or flagged jobs.
+            SierraX-RaptorScout discovers matching jobs, tailors an ATS resume, and auto-applies when the score is at or above your match threshold and quality checks pass. Review is only for borderline or flagged jobs.
           </p>
           <div className="mt-10 grid gap-3">
             {STEPS.map((step, index) => (

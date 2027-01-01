@@ -16,7 +16,9 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir 'setuptools>=84.1.0' \
+    && python -m pip uninstall -y pip
 RUN npm install --omit=dev sharp@0.35.6 && npm cache clean --force
 
 COPY alembic.ini .

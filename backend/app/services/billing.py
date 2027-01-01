@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import BillingSettings, Invoice, User
 
-OPEN_STATUSES = {"outstanding", "payment_sent", "disputed", "overdue"}
+OPEN_STATUSES = {"outstanding", "payment_sent", "disputed", "overdue", "needs_salary"}
 VENMO_HANDLE = re.compile(r"^[A-Za-z0-9_-]{1,30}$")
 ZELLE_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ZELLE_PHONE = re.compile(r"^\+?[0-9][0-9 .()-]{6,20}$")
@@ -67,7 +67,7 @@ def terms_payload(row: BillingSettings) -> dict:
         "No fee is due until you mark an application Offer accepted / Hired. "
         + (f"The success fee is {fee}.{installments} " if fee else "Billing is off until an administrator sets the fee. ")
         + f"Payment is due within {row.grace_days} days by Venmo or Zelle. "
-        "RaptorScout never collects card or bank details."
+        "SierraX-RaptorScout never collects card or bank details."
     )
     return {
         "enabled": bool(row.enabled),
@@ -120,6 +120,8 @@ def billing_warning(db: Session, user: User) -> str:
             open_invoice = True
     if overdue:
         return "An invoice is overdue. Auto-apply is paused until staff confirm payment."
+    if any(invoice.status == "needs_salary" for invoice in rows):
+        return "An invoice needs your first-month salary before the success fee can be calculated."
     if open_invoice:
         return "A success-fee invoice is open. Auto-apply pauses if it is still unpaid after the grace period."
     return ""
@@ -143,7 +145,7 @@ def venmo_link(handle: str, amount_cents: int, invoice_id: str) -> str:
     if not handle:
         return ""
     amount = f"{amount_cents / 100:.2f}"
-    note = quote(f"RaptorScout invoice {invoice_id}")
+    note = quote(f"SierraX-RaptorScout invoice {invoice_id}")
     return f"https://venmo.com/{handle}?txn=pay&amount={amount}&note={note}"
 
 
@@ -183,20 +185,45 @@ def invoice_payload(invoice: Invoice, settings: BillingSettings, *, include_user
         "venmo_link": link,
         "venmo_qr_svg": qr_svg(link),
         "zelle_destination": settings.zelle_destination,
-        "zelle_memo": f"RaptorScout {invoice.id}",
+        "zelle_memo": f"SierraX-RaptorScout {invoice.id}",
     }
     if include_user:
         data["user_id"] = invoice.user_id
     return data
 
 
-def create_invoice(db: Session, user: User, application_id: str, salary_cents: int | None) -> Invoice | None:
+def create_invoice(
+    db: Session,
+    user: User,
+    application_id: str,
+    salary_cents: int | None,
+    *,
+    allow_missing_salary: bool = False,
+) -> Invoice | None:
     settings = get_settings_row(db)
     if not settings.enabled:
         return None
     existing = db.query(Invoice).filter(Invoice.application_id == application_id).one_or_none()
     if existing:
         return existing
+    if settings.fee_type == "percent" and not salary_cents:
+        if not allow_missing_salary:
+            raise ValueError("First-month salary is required for a percent fee")
+        invoice = Invoice(
+            user_id=user.id,
+            application_id=application_id,
+            status="needs_salary",
+            fee_type=settings.fee_type,
+            fee_percent=settings.fee_percent,
+            first_month_salary_cents=None,
+            amount_cents=0,
+            installment_count=settings.installment_count,
+            terms_version=settings.terms_version,
+            due_at=utcnow() + timedelta(days=settings.grace_days),
+        )
+        db.add(invoice)
+        db.flush()
+        return invoice
     amount = fee_amount(settings, salary_cents)
     invoice = Invoice(
         user_id=user.id,

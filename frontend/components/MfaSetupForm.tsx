@@ -37,9 +37,10 @@ export function MfaSetupForm() {
   return (
     <>
       {qr && (
-        <div
-          className="mfa-qr mx-auto bg-white p-2 w-48 h-48 rounded-2xl [&>svg]:w-full [&>svg]:h-full"
-          dangerouslySetInnerHTML={{ __html: qr }}
+        <img
+          className="mfa-qr mx-auto bg-white p-2 w-48 h-48 rounded-2xl"
+          alt=""
+          src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`}
         />
       )}
       {secret && <p className="mt-3 text-xs text-mute break-all">Secret: {secret}</p>}
