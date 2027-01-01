@@ -25,7 +25,7 @@ RUN printf '%s\n' \
     'func main() {' \
     '  host := os.Getenv("PUBLIC_HOST")' \
     '  if host == "" { host = "localhost" }' \
-    '  client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}' \
+    '  client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: host}}}' \
     '  req, err := http.NewRequest(http.MethodGet, "https://127.0.0.1/login", nil)' \
     '  if err != nil { os.Exit(1) }' \
     '  req.Host = host' \
