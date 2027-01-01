@@ -1,7 +1,7 @@
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -14,6 +14,33 @@ BANDS = [(0, 69, "0-69"), (70, 84, "70-84"), (85, 100, "85-100")]
 OUTCOME = {"interview", "offer", "hired"}
 
 
+def _rate_trend(apps: list[Application]) -> list[dict]:
+    buckets: dict[str, dict[str, int]] = defaultdict(lambda: {"submitted": 0, "interview": 0, "response": 0})
+    for app in apps:
+        stamp = app.submitted_at or app.created_at
+        if not stamp:
+            continue
+        day = stamp.date().isoformat()
+        if app.status in {"applied", "viewed", "interview", "offer", "hired", "rejected"}:
+            buckets[day]["submitted"] += 1
+        if app.status in {"viewed", "interview", "offer", "hired", "rejected"}:
+            buckets[day]["response"] += 1
+        if app.status in {"interview", "offer", "hired"}:
+            buckets[day]["interview"] += 1
+    out = []
+    for day, row in sorted(buckets.items()):
+        base = max(row["submitted"], 1)
+        out.append(
+            {
+                "date": day,
+                "interview_rate": round(row["interview"] / base, 3),
+                "response_rate": round(row["response"] / base, 3),
+                "submitted": row["submitted"],
+            }
+        )
+    return out
+
+
 def _band(score: int) -> str:
     for low, high, label in BANDS:
         if low <= score <= high:
@@ -22,8 +49,23 @@ def _band(score: int) -> str:
 
 
 @router.get("")
-def analytics(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def analytics(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    source: str = Query(default="", max_length=40),
+    rule: str = Query(default="", max_length=20),
+):
     apps = db.query(Application).filter(Application.user_id == user.id).all()
+    if source:
+        apps = [app for app in apps if app.job and app.job.source == source]
+    if rule == "auto":
+        apps = [app for app in apps if (app.match_score or 0) >= (user.auto_submit_threshold or 85)]
+    elif rule == "review":
+        floor = user.review_floor or 70
+        ceiling = user.auto_submit_threshold or 85
+        apps = [app for app in apps if floor <= (app.match_score or 0) < ceiling]
+    elif rule == "skip":
+        apps = [app for app in apps if (app.match_score or 0) < (user.review_floor or 70)]
     by_title: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "interview": 0, "rejected": 0, "applied": 0, "offer": 0})
     by_source: dict[str, dict[str, int]] = defaultdict(lambda: {"total": 0, "interview": 0, "offer": 0, "rejected": 0, "applied": 0})
     distribution = {"0-69": 0, "70-84": 0, "85-100": 0}
@@ -97,6 +139,9 @@ def analytics(user: User = Depends(get_current_user), db: Session = Depends(get_
             for label in distribution
         },
         "daily_volume": [{"date": day, "count": count, "cap": cap} for day, count in sorted(daily.items())],
+        "rate_trend": _rate_trend(apps),
+        "sources": sorted({app.job.source for app in db.query(Application).filter(Application.user_id == user.id).all() if app.job}),
+        "filter": {"source": source, "rule": rule},
         "threshold": threshold,
         "daily_cap": cap,
         "hints": hints,

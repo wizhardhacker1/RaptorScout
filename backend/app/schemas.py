@@ -126,6 +126,7 @@ class PreferencesIn(BaseModel):
     locations: list[str] = []
     min_salary: int = 0
     company_blacklist: list[str] = []
+    board_opt_out: list[str] = []
     match_threshold: int = Field(default=85, ge=0, le=100)
     daily_apply_cap: int = Field(default=10, ge=1, le=100)
     greenhouse_boards: list[str] = []

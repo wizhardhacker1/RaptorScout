@@ -28,7 +28,7 @@ from app.services.notify import notify_user
 from app.services.pdf import generate_resume_pdf
 from app.services.review import decide_route, is_manual_source, pdf_hash, quality_checks
 from app.services.storage import get_pdf, object_key_for, put_pdf
-from app.services.tailor import interview_prep_pack, resume_to_dict, tailor_resume
+from app.services.tailor import interview_prep_pack, merge_resume_sources, tailor_resume
 from app.services.versions import create_version
 from app.sources.http import fixtures_enabled
 from app.sources.registry import all_sources
@@ -82,16 +82,20 @@ def discover_for_user(db: Session, user: User) -> int:
         if values:
             pref_data[key] = list(dict.fromkeys([*(pref_data.get(key) or []), *values]))
     pref_data["keys"] = _user_keys(db, user.id)
-    resume_data = resume_to_dict(resume, user)
+    resume_data, _source = merge_resume_sources(resume, user)
     if not resume.current_version_id:
         create_version(db, user, resume, "Initial master resume")
     created = 0
     seen_keys: set[str] = set()
     mode = "fixture" if fixtures_enabled() else "live"
     paused = set((prefs.paused_sources if prefs else None) or [])
+    opted = {item.lower() for item in ((prefs.board_opt_out if prefs else None) or [])}
+    from app.services.boards import board_block_reason, log_board_decision, policy_for
+
     for source in all_sources():
         source_name = getattr(source, "name", source.__class__.__name__)
-        if source_name in paused:
+        if source_name in paused or source_name.lower() in opted or policy_for(db, source_name).disabled:
+            log_board_decision(db, user, source_name, "skip", "Board is paused, opted out, or disabled")
             continue
         found = 0
         error = ""
@@ -158,7 +162,12 @@ def discover_for_user(db: Session, user: User) -> int:
                 "apply_url": job.apply_url,
             }
             blocked_minor = minor_blocked(job_data) if user.under_18 else ""
+            board_reason = board_block_reason(db, user, job_data, applying=False)
             score, explanation, breakdown = score_job_detailed(resume_data, pref_data, job_data)
+            if board_reason:
+                breakdown = {**breakdown, "blocked": True, "skip_reason": board_reason, "score": 0}
+                score = 0
+                log_board_decision(db, user, job.source, "skip", board_reason)
             if blocked_minor:
                 breakdown = {**breakdown, "blocked": True, "skip_reason": blocked_minor, "score": 0}
                 score = 0
@@ -220,8 +229,8 @@ def _user_keys(db: Session, user_id: str) -> dict:
     return {row.provider: load_config(row) for row in rows}
 
 
-def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> None:
-    job_data = {
+def job_payload(job: Job) -> dict:
+    return {
         "title": job.title,
         "company": job.company,
         "description": job.description,
@@ -229,6 +238,11 @@ def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume
         "apply_url": job.apply_url,
         "url": job.url,
     }
+
+
+def store_materials(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> bool:
+    """Write tailored materials and the PDF. Does not change application status."""
+    job_data = job_payload(job)
     tailored = tailor_resume(resume_data, job_data)
     pdf = generate_resume_pdf(tailored, job_data)
     key = object_key_for(user.id, app.id)
@@ -240,12 +254,20 @@ def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume
         app.status = "action_required"
         app.action_reason = f"PDF storage failed: {exc}"
         _event(db, app, "pdf_error", str(exc))
-        return
+        return False
     app.tailored_resume = tailored
     app.cover_letter = tailored.get("cover_letter") or ""
     app.qa_answers = tailored.get("qa_answers") or resume_data.get("behavioral_qa") or []
     app.interview_prep = interview_prep_pack(resume_data, job_data)
-    _event(db, app, "tailored", key)
+    return True
+
+
+def tailor_and_store(db: Session, user: User, app: Application, job: Job, resume_data: dict) -> None:
+    job_data = job_payload(job)
+    if not store_materials(db, user, app, job, resume_data):
+        return
+    tailored = app.tailored_resume or {}
+    _event(db, app, "tailored", app.pdf_object_key or "")
     failures = quality_checks(resume_data, tailored, job_data)
     route, reason = decide_route(
         mode=user.review_mode or "auto",
@@ -356,6 +378,22 @@ def submit_application(db: Session, user: User, app: Application, commit: bool =
         app.status = "action_required"
         app.action_reason = "source_paused"
         _event(db, app, "source_paused", job.source)
+        if commit:
+            db.commit()
+        return app
+    from app.services.boards import board_block_reason, log_board_decision
+
+    board_reason = board_block_reason(
+        db,
+        user,
+        {"source": job.source, "company": job.company, "url": job.url, "apply_url": job.apply_url},
+        applying=True,
+    )
+    if board_reason:
+        app.status = "action_required"
+        app.action_reason = board_reason[:200]
+        log_board_decision(db, user, job.source, "block", board_reason, app.id)
+        _event(db, app, "board_block", board_reason)
         if commit:
             db.commit()
         return app

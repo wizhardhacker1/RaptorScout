@@ -64,8 +64,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="relative z-10 min-h-screen flex">
-      <aside className="w-64 shrink-0 px-6 py-8 flex flex-col gap-10">
+    <div className="relative z-10 min-h-screen flex flex-col md:flex-row">
+      <aside className="w-full md:w-64 shrink-0 px-6 py-6 md:py-8 flex flex-col gap-6 md:gap-10">
         <Logo />
         <nav className="flex flex-col gap-1">
           {[...NAV, ...(user?.role === "admin" || user?.role === "support" ? [STAFF_NAV, BILLING_NAV] : []), ...(user?.role === "admin" ? [ADMIN_NAV] : [])].map((item) => {
@@ -97,7 +97,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="flex-1 px-8 py-10 lg:px-14 lg:py-12 max-w-6xl">
+      <main className="flex-1 min-w-0 w-full px-4 py-8 md:px-8 lg:px-14 lg:py-12 max-w-6xl">
         {aiBanner && <p className="mb-6 rounded-2xl border border-raised px-4 py-3 text-sm">{aiBanner}</p>}
         {children}
       </main>

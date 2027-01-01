@@ -13,6 +13,7 @@ from app.services.resume_parse import (
     ResumeParseError,
     education_from_text,
     parse_resume_isolated,
+    profile_from_text,
     skills_from_text,
 )
 from app.services.taxonomy import keywords_for, load_taxonomy, search_occupations
@@ -133,6 +134,10 @@ async def upload_resume(
     state["uploaded_resume_excerpt"] = text[:2000]
     state["resume_draft"] = draft
     user.interview_state = state
+    resume = db.query(Resume).filter(Resume.user_id == user.id).one_or_none()
+    if resume:
+        resume.uploaded_text = text[:20000]
+        resume.uploaded_profile = profile_from_text(text)
     db.commit()
     return {"parsed": True, "chars": len(text), "excerpt": text[:400], "draft": draft, "worker": "parse_resume_upload"}
 
@@ -152,6 +157,17 @@ def confirm_resume(
     resume.location = payload.location
     if payload.education:
         resume.education = payload.education
+    uploaded = resume.uploaded_profile or profile_from_text(resume.uploaded_text or "")
+    if not resume.experience and uploaded.get("experience"):
+        resume.experience = uploaded["experience"]
+    if not resume.education and uploaded.get("education"):
+        resume.education = uploaded["education"]
+    if not resume.skills and uploaded.get("skills"):
+        resume.skills = uploaded["skills"]
+    if not resume.email and uploaded.get("email"):
+        resume.email = str(uploaded["email"])[:320]
+    if not resume.phone and uploaded.get("phone"):
+        resume.phone = str(uploaded["phone"])[:40]
     create_version(db, user, resume, "Confirmed uploaded resume draft")
     db.commit()
     return {"confirmed": True, "headline": resume.headline}

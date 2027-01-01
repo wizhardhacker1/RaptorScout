@@ -117,6 +117,63 @@ def put_integration(
     return body
 
 
+_TEST_HITS: dict[str, list[float]] = {}
+
+
+def _limit_tests(user_id: str) -> None:
+    import time
+
+    now = time.time()
+    hits = [stamp for stamp in _TEST_HITS.get(user_id, []) if now - stamp < 600]
+    if len(hits) >= 8:
+        _TEST_HITS[user_id] = hits
+        raise HTTPException(status_code=429, detail="Too many connection tests. Try again later.")
+    hits.append(now)
+    _TEST_HITS[user_id] = hits
+
+
+def probe_llm(config: dict) -> str:
+    """One model-list request with the saved key. Does not send a completion."""
+    from urllib.parse import urlparse
+
+    from app.llm.provider import PROVIDER_DEFAULTS, resolve_llm_config
+    from app.ssrf import SSRFError, validate_public_url
+
+    chosen, base, _model, api_key = resolve_llm_config(config)
+    if not api_key:
+        raise HTTPException(status_code=400, detail="No AI key is saved.")
+    if chosen != "openai_compat":
+        base = PROVIDER_DEFAULTS[chosen]["base_url"]
+    if not str(base).startswith("https://"):
+        raise HTTPException(status_code=400, detail="AI endpoint must be a public HTTPS URL")
+    host = (urlparse(base).hostname or "").lower()
+    allowed = {"xai": "api.x.ai", "openai": "api.openai.com", "anthropic": "api.anthropic.com"}
+    if chosen in allowed and host != allowed[chosen]:
+        raise HTTPException(status_code=400, detail="AI endpoint host is not the selected provider")
+    try:
+        validate_public_url(base, allowed_schemes=("https",))
+    except SSRFError as exc:
+        raise HTTPException(status_code=400, detail="The AI endpoint is not a public HTTPS address") from exc
+    import httpx
+
+    if chosen == "anthropic":
+        headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+        url = base.rstrip("/") + "/v1/models"
+    else:
+        headers = {"Authorization": f"Bearer {api_key}"}
+        url = base.rstrip("/") + "/models"
+    try:
+        with httpx.Client(timeout=15.0, follow_redirects=False) as client:
+            response = client.get(url, headers=headers)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="The AI provider did not respond") from exc
+    if response.status_code in {401, 403}:
+        raise HTTPException(status_code=400, detail="The AI provider rejected the saved key")
+    if response.status_code >= 400:
+        raise HTTPException(status_code=400, detail=f"The AI provider rejected the model list request (HTTP {response.status_code})")
+    return "Model list request succeeded. No completion tokens were used."
+
+
 @router.post("/integrations/{provider}/test")
 def test_integration(
     provider: str,
@@ -125,6 +182,7 @@ def test_integration(
     db: Session = Depends(get_db),
     _: None = Depends(require_csrf),
 ):
+    _limit_tests(user.id)
     row = (
         db.query(UserIntegration)
         .filter(UserIntegration.user_id == user.id, UserIntegration.provider == provider)
@@ -133,15 +191,20 @@ def test_integration(
     if not row:
         raise HTTPException(status_code=404, detail="Not configured")
     row.last_test_at = datetime.now(timezone.utc)
-    if fixtures_enabled() or provider == "llm" and (
-        get_settings_force_mock()
-    ):
+    if provider != "llm" and fixtures_enabled():
         row.status = "connected"
         row.last_success_at = row.last_test_at
         row.last_error = ""
         audit(db, "integration_test", f"{provider}:fixture", user.id, client_ip(request))
         db.commit()
         return {"ok": True, "mode": "fixture", "provider": provider, "detail": "Test used the mock provider and did not spend tokens."}
+    if provider == "llm" and get_settings_force_mock():
+        row.status = "connected"
+        row.last_success_at = row.last_test_at
+        row.last_error = ""
+        audit(db, "integration_test", "llm:fixture", user.id, client_ip(request))
+        db.commit()
+        return {"ok": True, "mode": "fixture", "provider": provider, "detail": "Connected. Test used the mock provider and did not spend tokens."}
     if provider == "smtp":
         import smtplib
 
@@ -172,41 +235,19 @@ def test_integration(
         return {"ok": True, "mode": "live", "provider": provider}
     hosts = PROVIDER_HOSTS.get(provider) or []
     if provider == "llm":
-        from app.llm.provider import resolve_llm_config
-        from app.ssrf import SSRFError, validate_public_url
-
-        config = load_config(row)
-        chosen, base, _model, api_key = resolve_llm_config(config)
         try:
-            validate_public_url(base, allowed_schemes=("https",))
-            import httpx
-
-            if chosen == "anthropic":
-                headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
-                url = base.rstrip("/") + "/v1/models"
-            else:
-                headers = {"Authorization": f"Bearer {api_key}"}
-                url = base.rstrip("/") + "/models"
-            with httpx.Client(timeout=15.0) as client:
-                response = client.get(url, headers=headers)
-            if response.status_code >= 400:
-                raise HTTPException(status_code=400, detail="The AI provider rejected the key or model list request")
-        except HTTPException:
+            detail = probe_llm(load_config(row))
+        except HTTPException as exc:
             row.status = "failing"
-            row.last_error = "The AI provider rejected the key or model list request"
+            row.last_error = str(exc.detail)[:300]
             db.commit()
             raise
-        except (SSRFError, Exception) as exc:
-            row.status = "failing"
-            row.last_error = "Could not reach the AI provider"
-            db.commit()
-            raise HTTPException(status_code=400, detail="Could not reach the AI provider") from exc
         row.status = "connected"
         row.last_success_at = row.last_test_at
         row.last_error = ""
         audit(db, "integration_test", provider, user.id, client_ip(request))
         db.commit()
-        return {"ok": True, "mode": "live", "provider": provider, "detail": "Model list request succeeded. No completion tokens were used."}
+        return {"ok": True, "mode": "live", "provider": provider, "detail": detail}
     elif hosts:
         try:
             assert_allowed(f"https://{hosts[0]}/", hosts)
@@ -433,6 +474,10 @@ def source_health(user: User = Depends(get_current_user), db: Session = Depends(
             "rate_limited": r.rate_limited,
             "last_error": r.last_error,
             "key_configured": r.key_configured,
+            "consecutive_failures": r.consecutive_failures,
+            "login_ok": r.login_ok,
+            "selector_ok": r.selector_ok,
+            "last_run_at": r.last_run_at.isoformat() if r.last_run_at else None,
             "user_id": r.user_id,
             "note": (
                 "Greenhouse, Lever, and Ashby boards skew toward technology roles. Use Adzuna, Jooble, Careerjet, and USAJOBS for broader titles."

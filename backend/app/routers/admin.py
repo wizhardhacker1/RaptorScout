@@ -36,6 +36,79 @@ def _user_row(user: User) -> dict:
     }
 
 
+@router.get("/boards")
+def admin_boards(_user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from app.models import SourceHealth
+    from app.services.boards import BOARD_SOURCES, policy_for, policy_view
+
+    boards = []
+    for source in BOARD_SOURCES:
+        if source == "fixture":
+            continue
+        boards.append(policy_view(policy_for(db, source)))
+    db.commit()
+
+    health_rows = {
+        row.source: row
+        for row in db.query(SourceHealth).filter(SourceHealth.user_id.is_(None)).all()
+    }
+    for item in boards:
+        row = health_rows.get(item["source"])
+        item["health"] = {
+            "last_error": row.last_error if row else "",
+            "consecutive_failures": row.consecutive_failures if row else 0,
+            "login_ok": row.login_ok if row else True,
+            "selector_ok": row.selector_ok if row else True,
+            "last_run_at": row.last_run_at.isoformat() if row and row.last_run_at else None,
+            "mode": row.mode if row else "",
+        }
+    return {"boards": boards}
+
+
+@router.put("/boards/{source}")
+def update_board(
+    source: str,
+    payload: dict,
+    request: Request,
+    staff: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    from app.services.boards import BOARD_SOURCES, policy_for, policy_view
+
+    if source not in BOARD_SOURCES or source == "fixture":
+        raise HTTPException(status_code=400, detail="Unknown board")
+    row = policy_for(db, source)
+    if "disabled" in payload:
+        row.disabled = bool(payload.get("disabled"))
+    if "max_per_hour" in payload:
+        row.max_per_hour = max(1, min(int(payload.get("max_per_hour") or 1), 100))
+    if "max_per_day" in payload:
+        row.max_per_day = max(1, min(int(payload.get("max_per_day") or 1), 500))
+    if "respect_robots" in payload:
+        row.respect_robots = bool(payload.get("respect_robots"))
+    if "respect_terms" in payload:
+        row.respect_terms = bool(payload.get("respect_terms"))
+    audit(db, "board_policy", f"{source} disabled={row.disabled}", staff.id, client_ip(request), actor=staff.email)
+    db.commit()
+    return policy_view(row)
+
+
+@router.post("/boards/health-check")
+def run_board_health(
+    request: Request,
+    staff: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    from app.services.boards import check_all_boards
+
+    results = check_all_boards(db)
+    audit(db, "board_health_check", f"boards={len(results)}", staff.id, client_ip(request), actor=staff.email)
+    db.commit()
+    return {"boards": results}
+
+
 @router.get("/system")
 def admin_system(_user: User = Depends(require_admin)):
     return system_status()

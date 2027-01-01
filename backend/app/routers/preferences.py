@@ -1,10 +1,13 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user, require_csrf, require_mfa
-from app.models import JobPreference, User
+from app.models import Application, JobPreference, User
 from app.schemas import PreferencesIn, ProfileIn
+from app.services.review import decide_route
 
 router = APIRouter(tags=["preferences"])
 
@@ -16,6 +19,7 @@ def _prefs(p: JobPreference, user: User) -> dict:
         "locations": p.locations or [],
         "min_salary": p.min_salary,
         "company_blacklist": p.company_blacklist or [],
+        "board_opt_out": p.board_opt_out or [],
         "match_threshold": p.match_threshold,
         "daily_apply_cap": p.daily_apply_cap,
         "greenhouse_boards": p.greenhouse_boards or [],
@@ -64,6 +68,7 @@ def put_preferences(
     prefs.locations = payload.locations
     prefs.min_salary = payload.min_salary
     prefs.company_blacklist = payload.company_blacklist
+    prefs.board_opt_out = [item.strip().lower() for item in payload.board_opt_out if item.strip()]
     prefs.match_threshold = payload.match_threshold
     prefs.daily_apply_cap = payload.daily_apply_cap
     prefs.greenhouse_boards = payload.greenhouse_boards
@@ -84,6 +89,79 @@ def put_preferences(
     prefs.radius_miles = payload.radius_miles
     db.commit()
     return _prefs(prefs, user)
+
+
+def _route_counts(apps: list[Application], mode: str, threshold: int, floor: int) -> dict:
+    counts = {"auto_submit": 0, "review": 0, "skip": 0, "reasons": {}}
+    for app in apps:
+        route, reason = decide_route(
+            mode=mode,
+            score=app.match_score or 0,
+            threshold=threshold,
+            review_floor=floor,
+            failures=[],
+            manual=False,
+        )
+        key = "auto_submit" if route == "auto" else "review" if route == "review" else "skip"
+        counts[key] += 1
+        counts["reasons"][reason] = counts["reasons"].get(reason, 0) + 1
+    return counts
+
+
+@router.get("/preferences/automation")
+def automation_summary(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    since = datetime.now(timezone.utc) - timedelta(days=7)
+    apps = (
+        db.query(Application)
+        .filter(Application.user_id == user.id, Application.created_at >= since)
+        .all()
+    )
+    submitted = sum(1 for app in apps if app.status in {"applied", "viewed", "interview", "offer", "hired"} and app.submitted_at)
+    review = sum(1 for app in apps if app.status == "action_required")
+    skipped = sum(1 for app in apps if app.status in {"rejected", "queued"} and (app.skip_reason or app.action_reason))
+    reasons: dict[str, int] = {}
+    for app in apps:
+        reason = app.skip_reason or app.action_reason
+        if reason and app.status in {"rejected", "queued", "action_required"}:
+            reasons[reason] = reasons.get(reason, 0) + 1
+    return {
+        "window_days": 7,
+        "auto_submitted": submitted,
+        "sent_to_review": review,
+        "skipped": skipped,
+        "reasons": reasons,
+        "review_mode": user.review_mode or "auto",
+        "auto_submit_threshold": user.auto_submit_threshold or 85,
+        "review_floor": user.review_floor or 70,
+        "rules": {
+            "below_floor": f"Scores below {user.review_floor or 70} are skipped.",
+            "review_band": f"Scores from {user.review_floor or 70} to {(user.auto_submit_threshold or 85) - 1} need approval.",
+            "auto_band": f"Scores at or above {user.auto_submit_threshold or 85} auto-submit when checks pass.",
+        },
+    }
+
+
+@router.post("/preferences/dry-run")
+def dry_run_rules(
+    payload: PreferencesIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    _: None = Depends(require_csrf),
+):
+    apps = db.query(Application).filter(Application.user_id == user.id).all()
+    mode = payload.review_mode if payload.review_mode in {"auto", "always", "never"} else "auto"
+    preview = _route_counts(apps, mode, payload.auto_submit_threshold, payload.review_floor)
+    return {
+        "saved": False,
+        "applications": len(apps),
+        "would_auto_submit": preview["auto_submit"],
+        "would_review": preview["review"],
+        "would_skip": preview["skip"],
+        "reasons": preview["reasons"],
+        "review_mode": mode,
+        "auto_submit_threshold": payload.auto_submit_threshold,
+        "review_floor": payload.review_floor,
+    }
 
 
 @router.put("/profile")

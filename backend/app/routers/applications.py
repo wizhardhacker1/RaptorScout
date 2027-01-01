@@ -72,20 +72,13 @@ def list_applications(user: User = Depends(get_current_user), db: Session = Depe
 
 @router.get("/review-queue")
 def review_queue(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    floor = user.review_floor or 70
-    ceiling = user.auto_submit_threshold or 85
     apps = (
         db.query(Application)
         .filter(Application.user_id == user.id, Application.status == "action_required")
         .order_by(Application.created_at.desc())
         .all()
     )
-    rows = []
-    for app in apps:
-        borderline = floor <= app.match_score < ceiling
-        if app.action_reason == "quality_review" or borderline:
-            rows.append(_serialize(app))
-    return rows
+    return [_serialize(app) for app in apps]
 
 
 @router.get("/{application_id}/history")

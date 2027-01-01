@@ -133,6 +133,110 @@ def skills_from_text(text: str) -> list[str]:
     return found[:24]
 
 
+_SECTION = re.compile(
+    r"^(experience|work experience|employment|professional experience|education|skills|summary|profile|objective)\b[:\s]*$",
+    re.I,
+)
+_DATE = re.compile(
+    r"((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}\s*[-–—to]+\s*(?:present|current|(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2})",
+    re.I,
+)
+
+
+def _lines(text: str) -> list[str]:
+    raw = text or ""
+    if "\n" not in raw:
+        raw = re.sub(
+            r"\s+(Experience|Work Experience|Employment|Education|Skills|Summary)\b",
+            r"\n\1\n",
+            raw,
+            flags=re.I,
+        )
+    return [re.sub(r"\s+", " ", line).strip() for line in raw.splitlines() if line.strip()]
+
+
+def profile_from_text(text: str) -> dict:
+    """Pull only facts that are present in the uploaded resume text."""
+    lines = _lines(text)
+    sections: dict[str, list[str]] = {"header": []}
+    current = "header"
+    for line in lines:
+        header = _SECTION.match(line)
+        if header:
+            current = header.group(1).lower()
+            if current in {"work experience", "employment", "professional experience"}:
+                current = "experience"
+            sections.setdefault(current, [])
+            continue
+        sections.setdefault(current, []).append(line)
+
+    experience: list[dict] = []
+    pending: dict | None = None
+    for line in sections.get("experience") or []:
+        bullet = line.lstrip("•*-– ").strip() if line[:1] in {"•", "-", "*", "–"} else ""
+        if bullet and pending:
+            if len(pending["bullets"]) < 6:
+                pending["bullets"].append(bullet[:300])
+            continue
+        dates = ""
+        match = _DATE.search(line)
+        body = line
+        if match:
+            dates = match.group(0).strip()
+            body = (line[: match.start()] + " " + line[match.end() :]).strip(" |-–,")
+        parts = [part.strip() for part in re.split(r"\s+[|–—]\s+|,\s+", body) if part.strip()]
+        if len(parts) >= 2 or dates:
+            if pending:
+                experience.append(pending)
+            title = parts[0][:200] if parts else body[:200]
+            company = parts[1][:200] if len(parts) > 1 else ""
+            pending = {"title": title, "company": company, "dates": dates[:80], "bullets": []}
+            if len(experience) >= 8:
+                pending = None
+                break
+        elif pending and len(line) < 180:
+            pending["bullets"].append(line[:300])
+    if pending and len(experience) < 8:
+        experience.append(pending)
+
+    education = education_from_text(text)
+    edu_lines = sections.get("education") or []
+    if edu_lines:
+        parsed_edu = []
+        for line in edu_lines[:4]:
+            dates = ""
+            match = _DATE.search(line) or re.search(r"(?:19|20)\d{2}", line)
+            body = line
+            if match:
+                dates = match.group(0)
+                body = line.replace(dates, "").strip(" |-–,")
+            degree = education_from_text(line)
+            parsed_edu.append(
+                {
+                    "school": body[:200],
+                    "degree": degree[0]["degree"] if degree else "",
+                    "dates": dates[:80],
+                }
+            )
+        if parsed_edu:
+            education = parsed_edu
+
+    header = sections.get("header") or lines[:4]
+    headline = header[0][:120] if header else ""
+    summary_lines = sections.get("summary") or sections.get("profile") or []
+    email_match = re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", text or "")
+    phone_match = re.search(r"\+?\d[\d\s().-]{7,}\d", text or "")
+    return {
+        "headline": headline,
+        "summary": " ".join(summary_lines)[:800],
+        "skills": skills_from_text(text),
+        "education": education,
+        "experience": experience,
+        "email": email_match.group(0) if email_match else "",
+        "phone": phone_match.group(0).strip() if phone_match else "",
+    }
+
+
 def education_from_text(text: str) -> list[dict[str, str]]:
     normalized = text.replace("\u2019", "'").replace("\u2018", "'")
     for label, pattern in DEGREE_PATTERNS:
@@ -152,8 +256,10 @@ def _parse_docx(data: bytes) -> str:
     if "word/document.xml" not in archive.namelist():
         raise ResumeParseError("DOCX is missing document.xml")
     xml = archive.read("word/document.xml").decode("utf-8", errors="replace")
+    xml = re.sub(r"</w:p>", "\n", xml)
     text = re.sub(r"<[^>]+>", " ", xml)
-    return re.sub(r"\s+", " ", text).strip()[:20000]
+    text = re.sub(r"[ \t]+", " ", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()[:20000]
 
 
 def _parse_pdf(data: bytes) -> str:
@@ -172,7 +278,9 @@ def _parse_pdf(data: bytes) -> str:
         raise
     except Exception as exc:
         raise ResumeParseError("Could not read this PDF") from exc
-    text = re.sub(r"\s+", " ", " ".join(pages)).strip()
+    text = "\n".join(pages)
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
     if not text:
         raise ResumeParseError("Could not extract readable text from this file. Scanned image resumes need a text PDF or DOCX.")
     return text[:20000]

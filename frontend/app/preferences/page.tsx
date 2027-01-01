@@ -10,6 +10,7 @@ type Prefs = {
   locations: string[];
   min_salary: number;
   company_blacklist: string[];
+  board_opt_out: string[];
   match_threshold: number;
   daily_apply_cap: number;
   greenhouse_boards: string[];
@@ -25,9 +26,14 @@ type Prefs = {
 export default function PreferencesPage() {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [status, setStatus] = useState("");
+  const [summary, setSummary] = useState<{ auto_submitted: number; sent_to_review: number; skipped: number; reasons: Record<string, number>; rules: Record<string, string> } | null>(null);
+  const [preview, setPreview] = useState("");
 
   useEffect(() => {
-    api<Prefs>("/api/preferences").then(setPrefs);
+    api<Prefs>("/api/preferences").then((data) => setPrefs({ ...data, board_opt_out: data.board_opt_out || [] }));
+    api<{ auto_submitted: number; sent_to_review: number; skipped: number; reasons: Record<string, number>; rules: Record<string, string> }>("/api/preferences/automation")
+      .then(setSummary)
+      .catch(() => setSummary(null));
   }, []);
 
   async function onSubmit(e: FormEvent) {
@@ -54,7 +60,17 @@ export default function PreferencesPage() {
     <Shell>
       <p className="text-mute text-sm">Targeting</p>
       <h1 className="font-display text-4xl mt-2 tracking-tight">Job preferences</h1>
-      <form onSubmit={onSubmit} className="panel mt-8 p-6 grid grid-cols-2 gap-4">
+      {summary && (
+        <section className="panel mt-6 p-4 text-sm space-y-1">
+          <h2 className="text-lg">Last 7 days</h2>
+          <p>{summary.auto_submitted} auto-submitted, {summary.sent_to_review} sent to review, {summary.skipped} skipped.</p>
+          <p className="text-mute">{summary.rules.below_floor} {summary.rules.review_band} {summary.rules.auto_band}</p>
+          {Object.entries(summary.reasons).map(([reason, count]) => (
+            <p key={reason} className="text-mute">{reason}: {count}</p>
+          ))}
+        </section>
+      )}
+      <form onSubmit={onSubmit} className="panel mt-8 p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
         <label className="col-span-2 text-sm text-mute">
           Target titles
           <input className="mt-1 w-full px-3 py-2" value={prefs.target_titles.join(", ")} onChange={(e) => setPrefs({ ...prefs, target_titles: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
@@ -72,8 +88,12 @@ export default function PreferencesPage() {
           <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.daily_apply_cap} onChange={(e) => setPrefs({ ...prefs, daily_apply_cap: Number(e.target.value) })} />
         </label>
         <label className="text-sm text-mute">
-          Company blacklist
+          Company do-not-apply list
           <input className="mt-1 w-full px-3 py-2" value={prefs.company_blacklist.join(", ")} onChange={(e) => setPrefs({ ...prefs, company_blacklist: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
+        </label>
+        <label className="text-sm text-mute">
+          Board do-not-apply list
+          <input className="mt-1 w-full px-3 py-2" value={(prefs.board_opt_out || []).join(", ")} onChange={(e) => setPrefs({ ...prefs, board_opt_out: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
         </label>
         <label className="text-sm text-mute">
           Greenhouse boards
@@ -93,24 +113,40 @@ export default function PreferencesPage() {
         <label className="text-sm text-mute">
           Review mode
           <select className="mt-1 w-full px-3 py-2" value={prefs.review_mode || "auto"} onChange={(e) => setPrefs({ ...prefs, review_mode: e.target.value })}>
-            <option value="auto">Auto-approve</option>
+            <option value="auto">Auto-approve (default)</option>
             <option value="always">Review everything</option>
             <option value="never">Never auto-submit</option>
           </select>
         </label>
         <label className="text-sm text-mute">
-          Auto-submit threshold
+          Auto-submit at or above
           <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.auto_submit_threshold ?? 85} onChange={(e) => setPrefs({ ...prefs, auto_submit_threshold: Number(e.target.value) })} />
+          <span className="mt-1 block text-xs">Scores at or above this auto-submit when checks pass.</span>
         </label>
         <label className="text-sm text-mute">
-          Review floor
+          Skip below
           <input type="number" className="mt-1 w-full px-3 py-2" value={prefs.review_floor ?? 70} onChange={(e) => setPrefs({ ...prefs, review_floor: Number(e.target.value) })} />
+          <span className="mt-1 block text-xs">Scores below this are skipped. Scores between the two need approval.</span>
         </label>
         <label className="text-sm text-mute flex items-center gap-2 col-span-2">
           <input type="checkbox" checked={prefs.auto_apply} onChange={(e) => setPrefs({ ...prefs, auto_apply: e.target.checked })} /> Enable auto-apply (requires MFA)
         </label>
         <button className="rounded-full bg-ink text-bg px-5 py-2">Save preferences</button>
+        <button
+          type="button"
+          className="rounded-full border border-raised px-5 py-2"
+          onClick={async () => {
+            const result = await api<{ would_auto_submit: number; would_review: number; would_skip: number }>(
+              "/api/preferences/dry-run",
+              { method: "POST", body: JSON.stringify(prefs) },
+            );
+            setPreview(`Dry run, not saved: ${result.would_auto_submit} would auto-submit, ${result.would_review} would need review, ${result.would_skip} would be skipped.`);
+          }}
+        >
+          Preview rules
+        </button>
         {status && <span className="text-sm text-mute self-center">{status}</span>}
+        {preview && <p className="md:col-span-2 text-sm">{preview}</p>}
       </form>
     </Shell>
   );
