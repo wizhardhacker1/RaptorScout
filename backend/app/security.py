@@ -14,6 +14,7 @@ from argon2.exceptions import VerifyMismatchError
 from app.config import get_settings
 
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16)
+CLEARED_MFA_SECRET = "".join(())
 
 
 def hash_password(password: str) -> str:

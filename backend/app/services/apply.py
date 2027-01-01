@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -112,5 +113,6 @@ def _fill_common(page, applicant: dict[str, Any]) -> bool:
                 loc.fill(value)
                 filled_any = True
         except Exception:
+            logging.getLogger(__name__).info("skipped an application field that could not be filled")
             continue
     return filled_any

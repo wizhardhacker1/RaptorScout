@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -35,7 +36,7 @@ async def lifespan(_app: FastAPI):
     try:
         ensure_bucket()
     except Exception:
-        pass
+        logging.getLogger(__name__).exception("object storage bucket was not ready at startup")
     yield
 
 

@@ -11,7 +11,7 @@ from app.db import get_db
 from app.deps import client_ip, require_admin, require_csrf, require_staff, staff_role
 from app.models import RecoveryCode, User, UserIntegration
 from app.schemas import StaffRoleIn, TrialIn
-from app.security import hash_password
+from app.security import CLEARED_MFA_SECRET, hash_password
 from app.services.storage import get_bytes
 from app.services.system import system_status
 from app.services.trials import trial_status
@@ -160,7 +160,7 @@ def staff_reset_mfa(
 ):
     user = _target(db, user_id)
     user.mfa_enabled = False
-    user.mfa_secret_encrypted = ""
+    user.mfa_secret_encrypted = CLEARED_MFA_SECRET
     db.query(RecoveryCode).filter(RecoveryCode.user_id == user.id).delete()
     audit(db, "staff_reset_mfa", user.email, user.id, client_ip(request), actor=staff.email)
     db.commit()

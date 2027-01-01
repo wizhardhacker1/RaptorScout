@@ -8,7 +8,7 @@ import sys
 
 from app.db import SessionLocal
 from app.models import RecoveryCode, User
-from app.security import hash_password
+from app.security import CLEARED_MFA_SECRET, hash_password
 
 
 def reset_admin(email: str | None) -> int:
@@ -26,7 +26,7 @@ def reset_admin(email: str | None) -> int:
         user.password_hash = hash_password(temp)
         user.must_change_password = True
         user.mfa_enabled = False
-        user.mfa_secret_encrypted = ""
+        user.mfa_secret_encrypted = CLEARED_MFA_SECRET
         user.failed_logins = 0
         user.locked_until = None
         db.query(RecoveryCode).filter(RecoveryCode.user_id == user.id).delete()

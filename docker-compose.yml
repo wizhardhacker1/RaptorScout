@@ -23,7 +23,7 @@ services:
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "curl -kfsS --resolve \"$${PUBLIC_HOST}:443:127.0.0.1\" \"https://$${PUBLIC_HOST}/login\" >/dev/null"]
+      test: ["CMD", "/usr/bin/caddy-health"]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -116,7 +116,7 @@ services:
         GIT_COMMIT: ${GIT_COMMIT:-unknown}
         APP_VERSION: ${APP_VERSION:-1.0.0}
     restart: unless-stopped
-    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    command: ["python", "-m", "celery", "-A", "app.workers.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -146,6 +146,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: /var/lib/postgresql/19/docker
     volumes:
       - postgres_data:/var/lib/postgresql
     networks:
@@ -161,7 +162,7 @@ services:
       context: ./redis
     image: raptorscout-redis
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["--save", "", "--appendonly", "no"]
     volumes:
       - redis_data:/data
     networks:
@@ -173,7 +174,7 @@ services:
       retries: 12
 
   minio:
-    image: cgr.dev/chainguard/minio@sha256:b0fc52c15a40ea904b64ee10dbc6a4c2031c7244b3b73c9c4147f05ae712e6f5
+    image: cgr.dev/chainguard/minio@sha256:a1f7191ae87839319e54a7f33964f803c10fe3ebfeadec5215110edd05106678
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
